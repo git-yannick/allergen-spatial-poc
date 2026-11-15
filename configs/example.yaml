@@ -1,0 +1,40 @@
+# Paths are relative to this file, not the shell working directory.
+video: ../data/test_meal.mp4
+food_labels: [chicken, rice, broccoli]
+device: auto
+output_path: ../outputs
+sequence_fps: 25
+model:
+  backend: grounded_sam2
+  detector: IDEA-Research/grounding-dino-tiny
+  segmenter: facebook/sam2.1-hiera-tiny
+  detector_revision: a2bb814dd30d776dcf7e30523b00659f4f141c71
+  segmenter_revision: de431c4043854a71d8101e17995dfe596bf101a5
+  cache_dir: ../.cache/huggingface
+  local_files_only: false
+  box_threshold: 0.30
+  text_threshold: 0.25
+  min_mask_area: 80
+  nms_iou: 0.50
+tracking:
+  min_points: 6
+  confidence_threshold: 0.50
+  max_motion_pixels: 60
+change_detection:
+  threshold: 0.12  # changed pixels / evaluated pixels
+  pixel_threshold: 25  # maximum BGR-channel difference (0..255)
+  min_region_area: 20
+  blur_kernel: 3
+  margin_pixels: 12
+  unknown_radius: 40
+  align: true  # conservative background translation, with validity reporting
+  max_alignment_pixels: 30
+sensor:
+  mode: predefined
+  seed: 7
+  probabilities: {NEGATIVE: 0.70, POSITIVE: 0.25, INVALID: 0.05}
+  sequences:
+    chicken: [NEGATIVE, NEGATIVE, POSITIVE]
+    rice: [NEGATIVE, NEGATIVE]
+    broccoli: [NEGATIVE, POSITIVE]
+  exhausted_result: INVALID

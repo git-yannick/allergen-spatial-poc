@@ -1,0 +1,15 @@
+# User lunch recording. Derived working copy preserves the complete 30 FPS sequence.
+video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
+food_labels:
+  - rice
+  - broccoli
+  - tofu with sauce
+  - fried chicken
+device: auto
+output_path: ../outputs/lunch_IMG_2807
+meal_states:
+  enabled: true
+  playback_tracking: false
+model:
+  cache_dir: ../.cache/huggingface
+  local_files_only: true

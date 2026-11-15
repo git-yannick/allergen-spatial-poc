@@ -1,0 +1,7 @@
+# Explicit example pairs from the implementation request. Zero-based at 30 FPS.
+# These are supplied endpoints, not automatically found or certified clean frames.
+sample_events:
+  - before_frame: 300
+    after_frame: 360
+  - before_frame: 500
+    after_frame: 560

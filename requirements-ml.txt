@@ -1,0 +1,5 @@
+-r requirements.txt
+torch==2.9.0
+torchvision==0.24.0
+transformers==4.57.1
+Pillow>=10,<13

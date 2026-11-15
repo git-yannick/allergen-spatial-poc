@@ -1,0 +1,9 @@
+food_labels: [chicken, rice, broccoli]
+output_path: ../outputs/demo
+model:
+  backend: demo
+sensor:
+  mode: predefined
+  sequences:
+    chicken: [NEGATIVE, POSITIVE]
+    '*': [INVALID]

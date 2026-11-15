@@ -1,0 +1,3 @@
+-r requirements-ml.txt
+datasets==4.0.0
+pyarrow==21.0.0

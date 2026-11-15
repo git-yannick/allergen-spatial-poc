@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+outputs/*
+!outputs/.gitkeep
+data/demo/*
+!data/demo/.gitkeep
+.cache/
+*.egg-info/
+data/benchmarks/
+results/
+data/real_videos/

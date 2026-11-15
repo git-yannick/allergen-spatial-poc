@@ -1,0 +1,17 @@
+video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
+food_labels: [rice, broccoli, tofu, fried chicken]
+device: auto
+output_path: ../outputs/lunch_sam2
+model:
+  cache_dir: ../.cache/huggingface
+  local_files_only: true
+tracking:
+  backend: sam2_video
+  tracking_only: true
+  filter_proposals: true
+  label_aliases:
+    tofu with sauce: tofu
+  sam2:
+    size: tiny
+meal_states:
+  enabled: false

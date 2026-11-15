@@ -1,0 +1,114 @@
+from dataclasses import dataclass, field, replace
+from typing import Optional
+
+import numpy as np
+
+
+@dataclass
+class Frame:
+    image: np.ndarray  # OpenCV BGR, uint8; coordinates always native image pixels
+    index: int
+    timestamp: float  # source seconds; frame zero is t=0
+
+
+@dataclass
+class FoodComponent:
+    component_id: str
+    label: str
+    mask: np.ndarray  # bool H x W; disconnected regions may share one identity
+    confidence: float = 1.0
+    uncertain: bool = False
+    provenance: str = "manual"
+    reason: str = ""
+    tracking_status: Optional[str] = None
+
+    def copy(self):
+        return replace(self, mask=self.mask.copy())
+
+    @property
+    def area(self):
+        return int(np.count_nonzero(self.mask))
+
+    @property
+    def bbox(self):
+        ys, xs = np.nonzero(self.mask)
+        return [int(xs.min()), int(ys.min()), int(xs.max())+1, int(ys.max())+1] if len(xs) else None
+
+    @property
+    def centroid(self):
+        ys, xs = np.nonzero(self.mask)
+        return [float(xs.mean()), float(ys.mean())] if len(xs) else None
+
+
+@dataclass
+class MealState:
+    meal_state_id: str
+    frame_index: int
+    timestamp: float
+    rgb_frame_reference: str
+    components: list[FoodComponent]
+    segmentation: dict = field(default_factory=dict)
+
+    def to_dict(self, mask_references):
+        return {"meal_state_id": self.meal_state_id, "frame_index": self.frame_index,
+                "timestamp": self.timestamp, "rgb_frame_reference": self.rgb_frame_reference,
+                "segmentation": self.segmentation,
+                "components": [{"component_id": c.component_id, "label": c.label,
+                    "mask_reference": mask_references[c.component_id], "bbox": c.bbox,
+                    "centroid": c.centroid, "area": c.area, "confidence": c.confidence,
+                    "uncertain": c.uncertain, "provenance": c.provenance, "reason": c.reason}
+                    for c in self.components]}
+
+    @classmethod
+    def from_dict(cls, data, load_mask):
+        components = [FoodComponent(c["component_id"], c["label"], load_mask(c["mask_reference"]).astype(bool),
+                      c["confidence"], c["uncertain"], c.get("provenance", "saved_meal_state"), c.get("reason", ""))
+                      for c in data["components"]]
+        return cls(data["meal_state_id"], data["frame_index"], data["timestamp"],
+                   data["rgb_frame_reference"], components, data.get("segmentation", {}))
+
+
+@dataclass
+class SampleEvent:
+    sample_id: int
+    timestamp: float
+    frame_index: int
+    x: Optional[int]
+    y: Optional[int]
+    food_component_id: str
+    food_component_label: str
+    sensor_result: str
+    before_frame_reference: Optional[str] = None
+    after_frame_reference: Optional[str] = None
+    change_detected: Optional[bool] = None
+    change_score: Optional[float] = None
+    changed_region_mask_reference: Optional[str] = None
+    before_mask_reference: Optional[str] = None
+    after_mask_reference: Optional[str] = None
+    after_frame_index: Optional[int] = None
+    after_timestamp: Optional[float] = None
+    status: str = "pending"
+    association_status: str = "unknown"
+    association_candidates: list[str] = field(default_factory=list)
+    tracking_uncertain: bool = False
+    comparison_valid: Optional[bool] = None
+    comparison_note: str = ""
+    comparison_metadata: dict = field(default_factory=dict)
+    meal_state_before: Optional[str] = None
+    meal_state_after: Optional[str] = None
+    sample_origin_region_reference: Optional[str] = None
+    sample_origin_region_after_reference: Optional[str] = None
+    origin_confidence: Optional[float] = None
+    ambiguity_state: str = "UNKNOWN"
+    origin_candidates: list[dict] = field(default_factory=list)
+    origin_method: str = "legacy_position"
+
+
+@dataclass
+class ChangeResult:
+    detected: bool
+    score: float
+    mask: np.ndarray
+    valid: bool = True
+    note: str = ""
+    metadata: dict = field(default_factory=dict)

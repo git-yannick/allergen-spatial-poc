@@ -1,0 +1,37 @@
+# Relative paths resolve from this file. Model settings come from src.config.
+dataset:
+  name: foodseg103
+  repo_id: EduardoPacheco/FoodSeg103
+  revision: 34e1208e14bc3595d544fc8c3f3c6673253fd9ef
+  split: validation
+  num_cases: 10
+  seed: 42
+  min_classes: 2
+  scan_limit: 200
+  max_dimension: 768
+  root: ../data/benchmarks
+  cache_dir: ../.cache/datasets
+  benchseg_root: ../data/benchmarks/benchseg_raw
+synthetic_video:
+  enabled: false
+  fps: 10
+  duration_seconds: 5
+  variants: [static, pan, zoom, rotation, occlusion]
+  pan_fraction: 0.03
+  zoom_factor: 1.06
+  rotation_degrees: 4
+  occlusion_fraction: 0.20
+benchmark:
+  output_dir: ../results
+  cache_dir: ../.cache/benchmark_predictions
+  save_masks: true
+  save_visualizations: true
+  save_failure_cases: true
+  max_failure_frames: 12
+  failure_iou: 0.30
+  temporal: false
+  frame_stride: 5
+  max_frames: 100
+inference:
+  device: auto
+  app_config: null  # Optional existing application config; no duplicate model settings.

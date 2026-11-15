@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "food-sampling-research"
+version = "0.1.0"
+description = "Offline explicit food sampling and visual context research prototype"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.26,<3", "opencv-python>=4.10,<5", "PyYAML>=6,<7"]
+
+[project.optional-dependencies]
+ml = ["torch==2.9.0", "torchvision==0.24.0", "transformers==4.57.1", "Pillow>=10,<13"]
+test = ["pytest>=8,<10"]
+benchmark = ["datasets==4.0.0", "pyarrow==21.0.0", "Pillow>=10,<13"]
+
+[project.scripts]
+food-sampling = "src.app:main"
+
+[tool.setuptools]
+packages = ["src", "src.benchmarking", "tools"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
