@@ -1,3 +1,5 @@
+# Experimental secondary workflow: explicit BEFORE/AFTER MealState analysis.
+# For continuous SAM 2 tracking, use lunch_sam2.yaml instead.
 # User lunch recording. Derived working copy preserves the complete 30 FPS sequence.
 video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
 food_labels:

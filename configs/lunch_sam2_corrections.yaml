@@ -1,0 +1,8 @@
+# Explicit full-mask correction proposal, inspected against source frame 820 RGB.
+# Contains the main broccoli portion AND moved piece; one point alone selected only the piece.
+# Native 540x960 pixels. Mask/provenance are generated local validation artifacts.
+# A researcher must review this proposal before study use.
+corrections:
+  - frame_index: 820
+    component_id: component_02
+    mask: ../results/real_videos/lunch_IMG_2807/optimization_review/broccoli_full_f820.png

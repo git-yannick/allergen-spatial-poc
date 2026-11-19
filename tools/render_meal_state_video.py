@@ -1,4 +1,4 @@
-"""Compose a meal-state movie from saved event results; never load/run a vision model."""
+"""Experimental MealState visualization: hold saved masks over RGB; no continuous tracking or new ML inference."""
 import argparse
 import logging
 from pathlib import Path

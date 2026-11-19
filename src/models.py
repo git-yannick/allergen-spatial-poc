@@ -1,4 +1,4 @@
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Optional
 
 import numpy as np
@@ -69,6 +69,20 @@ class MealState:
 
 
 @dataclass
+class ChangeRegion:
+    component_id: str
+    semantic_label: str
+    centroid_x: float
+    centroid_y: float
+    bounding_box: list[int]
+    area_px: int
+    relative_area: float
+    change_score: float  # Ranking evidence, not a calibrated probability.
+    status: str = "DETECTED"
+    mask_reference: Optional[str] = None
+
+
+@dataclass
 class SampleEvent:
     sample_id: int
     timestamp: float
@@ -77,7 +91,7 @@ class SampleEvent:
     y: Optional[int]
     food_component_id: str
     food_component_label: str
-    sensor_result: str
+    sensor_result: Optional[str]
     before_frame_reference: Optional[str] = None
     after_frame_reference: Optional[str] = None
     change_detected: Optional[bool] = None
@@ -102,6 +116,22 @@ class SampleEvent:
     ambiguity_state: str = "UNKNOWN"
     origin_candidates: list[dict] = field(default_factory=list)
     origin_method: str = "legacy_position"
+    timestamp_start: Optional[float] = None
+    timestamp_complete: Optional[float] = None
+    detection_status: Optional[str] = None
+    researcher_confirmed: bool = False
+    researcher_corrected: bool = False
+    review_decision: Optional[str] = None
+    change_region: Optional[ChangeRegion] = None
+    normalized_frame_xy: Optional[list[float]] = None
+    component_relative_xy: Optional[list[float]] = None
+    component_reference_bbox: Optional[list[int]] = None
+    coordinate_frame: str = "before_source"
+
+    def to_dict(self):
+        """Keep legacy field names; expose explicit event/coordinate aliases."""
+        return {**asdict(self), "component_id": self.food_component_id,
+                "semantic_label": self.food_component_label, "sample_x": self.x, "sample_y": self.y}
 
 
 @dataclass

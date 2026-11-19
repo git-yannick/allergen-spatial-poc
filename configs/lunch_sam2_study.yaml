@@ -1,0 +1,28 @@
+# Reviewed initialization + official SAM 2 video. No detection/sampling during tracking.
+video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
+food_labels: [rice, broccoli, tofu, fried chicken]
+device: auto
+output_path: ../outputs/lunch_sam2_optimized
+model:
+  cache_dir: ../.cache/huggingface
+  local_files_only: true
+tracking:
+  backend: sam2_video
+  tracking_only: true
+  filter_proposals: true
+  label_aliases:
+    tofu with sauce: tofu
+  max_dimension: 640  # 360x640 input; masks and correction points use the same transform.
+  sam2:
+    size: tiny
+    precision: auto
+    image_size: 640  # Official SAM encoder size; source-only resize would still compute at 1024.
+    compile_vos: false  # Set true only for an NVIDIA/CUDA run; official vos_optimized.
+    offload_video_to_cpu: true
+    offload_state_to_cpu: true
+    async_frame_loading: true  # One-frame bounded prefetch, not whole-video materialization.
+    mps_attention_query_chunk_size: 512  # Project MPS adapter; all memory keys are retained.
+    mps_cache_gc_interval: 8
+    mps_cache_high_watermark: 0.75
+meal_states:
+  enabled: false

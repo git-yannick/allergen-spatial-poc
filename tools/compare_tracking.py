@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 
-def compare_videos(old_path, new_path, output):
+def compare_videos(old_path, new_path, output, old_title="LEGACY OPTICAL FLOW", new_title="SAM 2.1 VIDEO | SAME INITIAL MASKS"):
     output = Path(output).resolve()
     if output in {Path(old_path).resolve(), Path(new_path).resolve()}: raise ValueError("Output must differ from both input videos")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -28,8 +28,8 @@ def compare_videos(old_path, new_path, output):
             canvas = np.full((height+44+(height+44)%2, width+width%2, 3), 24, np.uint8)
             canvas[44:44+a.shape[0], :a.shape[1]] = a
             canvas[44:44+b.shape[0], a.shape[1]:a.shape[1]+b.shape[1]] = b
-            for title, x in [("LEGACY OPTICAL FLOW", 8), ("SAM 2.1 VIDEO | SAME INITIAL MASKS", a.shape[1]+8)]:
-                scale = min(.58, .58*(a.shape[1]-16)/max(cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, .58, 1)[0][0], 1))
+            for title, x, width in [(old_title, 8, a.shape[1]), (new_title, a.shape[1]+8, b.shape[1])]:
+                scale = min(.58, .58*(width-16)/max(cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, .58, 1)[0][0], 1))
                 cv2.putText(canvas, title, (x, 28), cv2.FONT_HERSHEY_SIMPLEX, scale, (240, 240, 240), 1, cv2.LINE_AA)
             if writer is None:
                 size = (canvas.shape[1], canvas.shape[0])
@@ -60,8 +60,10 @@ def main(argv=None):
     parser.add_argument("--old", required=True)
     parser.add_argument("--new", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument("--old-title", default="LEGACY OPTICAL FLOW", help="Caption for the actual baseline; set this for SAM-to-SAM comparisons")
+    parser.add_argument("--new-title", default="SAM 2.1 VIDEO | SAME INITIAL MASKS")
     args = parser.parse_args(argv)
-    print(compare_videos(args.old, args.new, args.output))
+    print(compare_videos(args.old, args.new, args.output, args.old_title, args.new_title))
 
 
 if __name__ == "__main__":

@@ -135,7 +135,7 @@ def _label(image, text, point, color, occupied):
     cv2.putText(image, text, (x, y), cv2.FONT_HERSHEY_SIMPLEX, scale, color, 1, cv2.LINE_AA)
 
 
-def annotate_tracking_frame(image, components, registry, last_positions, index, count, fps, variant, score=None, show_iou=True):
+def annotate_tracking_frame(image, components, registry, last_positions, index, count, fps, variant, score=None, show_iou=True, frame_offset=0):
     """Paint stored tracking states; uncertainty is not inferred from IoU/confidence."""
     output = image.copy()
     current = {component.component_id: component for component in components}
@@ -175,7 +175,7 @@ def annotate_tracking_frame(image, components, registry, last_positions, index, 
     h, w = image.shape[:2]
     canvas = np.full((h+header+footer+(h+header+footer)%2, w+w%2, 3), 24, np.uint8)
     canvas[header:header+h, :w] = output
-    title = f"{variant} | Frame {index}/{count-1} | {index/fps:.3f} s"
+    title = f"{variant} | Frame {index+frame_offset}/{count-1+frame_offset} | {(index+frame_offset)/fps:.3f} s"
     cv2.putText(canvas, title, (6, 21), cv2.FONT_HERSHEY_SIMPLEX, _fit_text(title, w, .55), (240, 240, 240), 1, cv2.LINE_AA)
     score_text = f"IoU {score:.3f} (scored frame)" if score is not None else "IoU -- (frame not scored)"
     if not show_iou:
@@ -192,7 +192,7 @@ def annotate_tracking_frame(image, components, registry, last_positions, index, 
     return canvas
 
 
-def render_tracking_video(source, frames, output_path, variant, per_frame, show_iou=True):
+def render_tracking_video(source, frames, output_path, variant, per_frame, show_iou=True, frame_offset=0):
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     count = len(frames)
@@ -204,7 +204,7 @@ def render_tracking_video(source, frames, output_path, variant, per_frame, show_
             registry.setdefault(component.component_id, component.label)
     scores = {row["frame_index"]: row["mean_iou"] for row in per_frame if row.get("status") == "ok" and row.get("mean_iou") is not None}
     positions = {}
-    first = annotate_tracking_frame(source.read(0).image, frames[0], registry, positions, 0, count, source.fps, variant, scores.get(0), show_iou)
+    first = annotate_tracking_frame(source.read(0).image, frames[0], registry, positions, 0, count, source.fps, variant, scores.get(0), show_iou, frame_offset)
     size = (first.shape[1], first.shape[0])
     temp = output_path.with_name(output_path.stem+".tmp.mp4")
     writer = cv2.VideoWriter(str(temp), cv2.VideoWriter_fourcc(*"mp4v"), source.fps, size)
@@ -214,7 +214,7 @@ def render_tracking_video(source, frames, output_path, variant, per_frame, show_
     try:
         writer.write(first)
         for index in range(1, count):
-            annotated = annotate_tracking_frame(source.read(index).image, frames[index], registry, positions, index, count, source.fps, variant, scores.get(index), show_iou)
+            annotated = annotate_tracking_frame(source.read(index).image, frames[index], registry, positions, index, count, source.fps, variant, scores.get(index), show_iou, frame_offset)
             writer.write(annotated)
     finally:
         writer.release()
@@ -237,6 +237,7 @@ def render_tracking_video(source, frames, output_path, variant, per_frame, show_
         raise BenchmarkError(f"Annotated MP4 validation failed: {decoded}/{count} readable frames, FPS {actual_fps}.")
     temp.replace(output_path)
     return {"video": str(output_path.resolve()), "codec": "mp4v", "frame_count": count, "fps": source.fps,
+            "source_start_frame": frame_offset, "source_end_frame": frame_offset+count-1,
             "frame_size": list(size), "component_colors_bgr": {key: list(color_for(key)) for key in registry},
             "iou_policy": ("Only existing scored-frame IoU shown; intervening frames show not scored" if show_iou else
                            "No IoU displayed; unannotated tracking-only visualization"),

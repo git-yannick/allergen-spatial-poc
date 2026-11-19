@@ -1,5 +1,7 @@
 # Validation record
 
+> **HISTORICAL — original prototype validation (2026-11-08).** This record covers earlier sampling/optical-flow behavior and its original test suite, not the current SAM 2 architecture or a new test run. See [PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) and [SAM2_TRACKING.md](docs/SAM2_TRACKING.md) for current guidance.
+
 Validated on 2026-11-08 using Python 3.12.4, Apple Silicon macOS, OpenCV 4.14.0.94, NumPy 2.5.4, PyTorch 2.9.0, torchvision 0.24.0, and Transformers 4.57.1. `pip check` reported no broken requirements.
 
 The prototype was built through the requested phases, with runnable checks at each step:

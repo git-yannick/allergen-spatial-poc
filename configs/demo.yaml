@@ -1,3 +1,4 @@
+# Supporting synthetic fixture for the experimental MealState/sampling workflow.
 food_labels: [chicken, rice, broccoli]
 output_path: ../outputs/demo
 model:

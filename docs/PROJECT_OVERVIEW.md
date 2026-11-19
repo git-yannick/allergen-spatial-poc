@@ -10,7 +10,7 @@ Reliable semantic food-component recognition and continuous visual tracking:
 
 **Known labels → initial proposals and masks → one-time researcher review → confirmed components → official SAM 2 video tracking → stable semantic IDs → corrections/diagnostics → annotated video.**
 
-The preferred command is `python -m tools.track_food`, using [configs/lunch_sam2.yaml](../configs/lunch_sam2.yaml) for the existing lunch case. Its CLI defaults to `sam2_video`. However, [src/config.py](../src/config.py) still defaults to `optical_flow`, `tracking_only: false`, and `meal_states.enabled: true`. Running `src.app` or the installed `food-sampling` command without the SAM config therefore enters a different research workflow. No defaults were changed in this audit.
+The preferred command is `python -m tools.track_food`. The measured headless study preset is [configs/lunch_sam2_study.yaml](../configs/lunch_sam2_study.yaml); native interactive review uses [configs/lunch_sam2_optimized.yaml](../configs/lunch_sam2_optimized.yaml). See [SAM2_OPTIMIZATION.md](SAM2_OPTIMIZATION.md) for active timing, resolution, diagnostics and correction validation. Its CLI defaults to `sam2_video`. However, [src/config.py](../src/config.py) still defaults to `optical_flow`, `tracking_only: false`, and `meal_states.enabled: true`. Running `src.app` or the installed `food-sampling` command without the SAM config therefore enters a different research workflow. No defaults were changed in this audit.
 
 # High-level architecture
 
@@ -100,7 +100,8 @@ Statuses below describe responsibility in the preferred workflow. A retained exp
 | `src/proposal_selection.py`, `src/tracking_review.py` | Filtering, acceptance, initial IDs, identical-run reuse | CORE |
 | `src/tracking_backends.py`, `src/sam2_tracking.py` | Backend selection, official SAM adapter, diagnostics | CORE |
 | `src/sam2_timeline.py` | Interactive cached seeking and SAM corrections | CORE |
-| `src/continuous_tracking.py` | Headless sequential tracking and export | CORE |
+| `src/continuous_tracking.py` | Headless sequential tracking, short ranges, explicit correction and export | CORE |
+| `src/tracking_source.py`, `src/tracking_performance.py` | Bounded range/resize view, original-coordinate prompts and active-time measurements | CORE |
 | `src/tracking.py` | Shared `TrackingTimeline` serializer/base; also legacy optical flow | CORE |
 | `src/ui.py`, `src/mask_editor.py`, `src/data_logger.py` | Desktop display, review polygons, durable trial artifacts | CORE |
 | `src/benchmarking/inference.py`, `common.py` | Shared first-frame cache, hashes, JSON/image helpers | CORE |
@@ -112,20 +113,23 @@ Statuses below describe responsibility in the preferred workflow. A retained exp
 | `tools/compare_tracking.py` | Side-by-side comparison of existing annotated movies | SUPPORTING |
 | `scripts/check_models.py`, `scripts/make_demo.py`, `src/demo.py` | Model smoke inspection and deterministic demo fixtures | SUPPORTING |
 | `tools/test_video.py` | Earlier optical-flow real-video validation CLI | LEGACY BUT USEFUL |
-| `src/sampling.py`, `sensor_simulation.py`, `change_detection.py` | Explicit events, simulated sensing, older position/RGB comparison; base classes reused by MealState mode | EXPERIMENTAL |
+| `src/sampling.py`, `src/change_detection.py` | Explicit events and older position/RGB comparison; base classes reused by MealState mode | EXPERIMENTAL |
+| `src/sensor_simulation.py` | Configurable simulated sensing for the secondary sampling experiments | SUPPORTING |
 | `src/meal_sampling.py`, `meal_matching.py`, `meal_analysis.py` | Endpoint state lifecycle, conservative correspondence and sample-origin heuristics | EXPERIMENTAL |
 | `src/meal_validation.py`, `meal_visualization.py`, `meal_video.py` | Explicit-pair validation, saved-state exports, held-snapshot movie | EXPERIMENTAL |
 | `tools/test_meal_states.py`, `render_meal_state_video.py` | Endpoint research CLIs | EXPERIMENTAL |
 | `src/interfaces.py` | Seven structural protocols, no static importers or active type-check configuration found | UNCLEAR |
-| `configs/lunch_sam2.yaml` | Current lunch SAM mode | CORE |
+| `configs/lunch_sam2.yaml`, `lunch_sam2_optimized.yaml`, `lunch_sam2_study.yaml`, `lunch_sam2_corrections.yaml` | Conservative/native/study SAM presets and explicit local correction example | CORE |
 | `configs/benchmark.yaml`, `demo.yaml` | Supporting benchmark/demo settings | SUPPORTING |
 | `configs/lunch_IMG_2807.yaml`, `lunch_events.yaml` | Lunch endpoint experiment, not superseded by SAM tracking | EXPERIMENTAL |
 | `configs/example.yaml` | Earlier general sampling example; inherits current MealState defaults | LEGACY BUT USEFUL |
 | `tests/`, `pyproject.toml`, `requirements*.txt`, `.gitignore`, `data/README.md` | Validation, packaging/dependencies, artifact policy and input instructions | SUPPORTING |
-| `docs/SAM2_TRACKING.md`, `docs/MEAL_STATES.md`, `docs/BENCHSEG.md`, architecture/cleanup docs, README | Current scoped guides and navigation; README mixes prototype stages | SUPPORTING |
-| `VALIDATION.md`, `docs/BENCHMARK_VALIDATION.md`, `docs/TRACKING_VIDEO_VALIDATION.md`, `docs/demo-change.png` | Historical validation evidence and referenced demo asset | LEGACY BUT USEFUL |
-| `AGENT_HANDOFF.md` | Initial handoff says SAM video is not used; no longer valid as current architecture | POSSIBLY OBSOLETE |
+| `docs/SAM2_TRACKING.md`, `docs/MEAL_STATES.md`, `docs/BENCHMARKS.md`, `docs/BENCHSEG.md`, architecture/cleanup docs, README | Current scoped guides and concise navigation; secondary workflows are labeled | SUPPORTING |
+| `VALIDATION.md`, `docs/BENCHMARK_VALIDATION.md`, `docs/TRACKING_VIDEO_VALIDATION.md`, `docs/demo-change.png` | Explicitly marked historical validation records and referenced demo asset | LEGACY BUT USEFUL |
+| `AGENT_HANDOFF.md` | Initial handoff retained with a prominent historical header; not current architecture | LEGACY BUT USEFUL |
 | `.venv/`, `.pytest_cache/`, `__pycache__/`, `.cache/`, generated data/output/result subtrees | Environment, downloaded inputs, caches, masks, movies, reports | GENERATED |
+
+Documentation/help cleanup on 2026-11-15 clarified the preferred workflow and marked historical reports in place. Runtime defaults and config values remain unchanged. Benchmark operating details previously in README are preserved in [BENCHMARKS.md](BENCHMARKS.md).
 
 The `benchmarking` directory is already a runtime dependency. In particular, deleting its legacy real-video module would also remove the current SAM runner's frame store. The `metrics → datasets` import also brings benchmark label normalization into ordinary initialization exports.
 
@@ -156,7 +160,7 @@ Video configuration supports `tiny`, `small`, `base_plus`, and `large` with thei
 
 Weights live under `.cache/huggingface/`. Initial recognition permits downloads unless `model.local_files_only` is true; both lunch configs set it true. The video checkpoint resolver always uses existing local files/Hugging Face cache. Tiny's implicit video revision comes from `model.segmenter_revision`; other sizes use a local cached default revision unless a checkpoint path is supplied. This image/video config coupling merits clarification later.
 
-Both ML paths use float32 and select available CUDA → MPS → CPU for `auto`. Unavailable explicitly requested accelerators select CPU with a warning. Recognition retries inference failures on CPU; video propagation has its own state-preserving CPU migration. These are independent model instances. Saved masks/movie rendering and manual/demo modes do not need new pretrained inference. `HeadlessInference` currently checks the torch/device stack even before a prediction cache hit; loading cached proposals through `--proposals` avoids that prediction path.
+Recognition uses float32. Video precision is configurable; the study preset uses CUDA bfloat16/float16 or MPS float16 autocast, with float32 on CPU. Both paths select available CUDA → MPS → CPU for `auto`. Unavailable explicitly requested accelerators select CPU with a warning. Recognition retries inference failures on CPU; video propagation has its own state-preserving CPU migration. These are independent model instances. Saved masks/movie rendering and manual/demo modes do not need new pretrained inference. `HeadlessInference` currently checks the torch/device stack even before a prediction cache hit; loading cached proposals through `--proposals` avoids that prediction path.
 
 # User interaction
 
@@ -184,7 +188,7 @@ Run from the repository root with the project environment active (`source .venv/
 Preferred interactive initialization, tracking, correction, and export:
 
 ```bash
-python -m tools.track_food --config configs/lunch_sam2.yaml \
+python -m tools.track_food --config configs/lunch_sam2_optimized.yaml \
   --review --output outputs/lunch_sam2_review
 ```
 
@@ -193,9 +197,10 @@ Output: `outputs/lunch_sam2_review/trial_###/tracking.mp4` plus accepted initial
 Headless SAM tracking and automatic video export from existing reviewed masks:
 
 ```bash
-python -m tools.track_food --config configs/lunch_sam2.yaml \
+python -m tools.track_food --config configs/lunch_sam2_study.yaml \
   --initial-masks results/real_videos/lunch_IMG_2807/reviewed/initial_tracking_masks \
-  --output results/real_videos/lunch_IMG_2807/sam2_reviewed
+  --benchmark --start-frame 0 \
+  --output results/real_videos/lunch_IMG_2807/sam2_short_lowres
 ```
 
 Output: `<output>/tracking.mp4`, `summary.json`, `tracking_diagnostics.csv`, `tracking_frames/`, and initial-mask exports. Repeating this exact command re-renders only if its complete cache matches; otherwise it runs tracking. `--force` recomputes. There is no separate fail-on-cache-miss SAM render-only command.
@@ -243,7 +248,7 @@ The second command is focused but still contains movie/cache integration tests. 
 
 | Stage / implementation | Input | Output → next consumer |
 | --- | --- | --- |
-| `load_config`, `FileVideoSource.read` | YAML, known labels, source path | Native-size OpenCV BGR `Frame`, index and source seconds → recognition/UI/tracker |
+| `load_config`, `FileVideoSource.read` | YAML, known labels, source path | OpenCV BGR `Frame` in native or resized tracking-view geometry, index and source seconds → recognition/UI/tracker |
 | `HeadlessInference.predict` / `GroundedSAM2Segmenter.segment` | First frame + label list; weights or prediction cache | `FoodComponent` proposals with boolean masks, labels, confidence → filtering/review |
 | `filter_proposals`, `MaskEditor`, `accept_components` / `accept_review` | Proposed masks + explicit decisions | Confirmed masks and canonical semantic IDs; PNG + index JSON → tracking initialization |
 | `SAM2VideoTracker.initialize` | Accepted components, source geometry | Official inference state, string-to-integer ID map → sequential propagation |
@@ -255,17 +260,17 @@ The second command is focused but still contains movie/cache integration tests. 
 | `MealStateSampleController` / `MealStateAnalyzer` | Explicit endpoints + fresh segmentation + simulated result | Immutable states/events, candidate origins, saved changes → logs/event exports |
 | `render_meal_state_video` | Saved states/events + original background | Held-snapshot `event_based_tracking.mp4` and render JSON → human inspection |
 
-Coordinates are native image pixels, x right/y down; timestamps are zero-based frame index divided by source FPS. Disconnected mask regions may share one semantic component identity. Runtime arrays use BGR; ML adapters convert to RGB. Initial detector confidence, SAM foreground-logit confidence, optical-flow confidence, and sample-origin support are distinct heuristics.
+Unresized sources use native image pixels, x right/y down. Headless range/resize runs share one input/mask transform; CLI corrections remain in original-image pixels and are scaled consistently. Range caches use local indices, while movie/CSV labels preserve original source frame numbers and timestamps. Interactive review retains native geometry. Disconnected mask regions may share one semantic component identity. Runtime arrays use BGR; ML adapters convert to RGB. Initial detector confidence, SAM foreground-logit confidence, optical-flow confidence, and sample-origin support are distinct heuristics.
 
 # Current limitations
 
 - Known-label recognition is prompted and requires review; same-label filtering cannot resolve every cross-label error. There is no general ingredient discovery or automatic semantic relabeling during tracking.
-- Stable IDs preserve identity assignments, not guaranteed mask correctness or coverage of every separated piece. The recorded lunch review reports a small broccoli piece on rice missed late in the clip while automatic diagnostics still report `TRACKING`.
-- Existing lunch SAM validation has 863 frames and four IDs, but no GT tracking accuracy. Its report records 4,855.90 seconds / approximately 0.1777 processing FPS, including MPS-to-CPU continuation. The exported movie's 30 FPS is source playback timing. These are historical measurements, not rerun results from this audit.
-- The recorded “automatic” comparison reuses identical reviewed initialization/tracking; it is not independent end-to-end automatic recognition evidence. A short real correction API check does not establish corrected full-video quality.
+- Stable IDs preserve identity assignments, not guaranteed mask correctness or coverage of every separated piece. The historical lunch baseline missed a small broccoli piece on rice while reporting `TRACKING`. The current optimized run improves failure visibility and retains both broccoli regions after an explicit complete-mask correction; see the optimization guide for measured scope.
+- The historical lunch SAM validation has 863 frames and four IDs, but no GT tracking accuracy. Its report records 4,855.90 seconds / approximately 0.1777 processing FPS, including MPS-to-CPU continuation. The exported movie's 30 FPS is source playback timing. These are historical measurements, not rerun results from this audit.
+- The historical “automatic” comparison reuses identical reviewed initialization/tracking; it is not independent end-to-end recognition evidence. The current optimized full run uses reviewed masks and one explicit complete broccoli-mask correction at frame 820; it is assisted tracking, not an autonomous recognition test.
 - Corrections preserve existing IDs; adding new objects mid-track is blocked. Model state is not saved for cross-process continuation. Output-mask caches support replay, not restoration of SAM memory.
-- SAM integration adapts a pinned upstream loader and package internals. Other sizes/devices and full late-clip correction outcomes are not established by the current recorded validation.
-- SAM headless cache identity hashes an explicit checkpoint if configured, but not the implicitly resolved checkpoint bytes or all installed official implementation details. Interactive and headless cache schemas differ; interactive serialization reconstructs tracking status from mask/uncertainty.
+- SAM integration adapts a pinned upstream loader and includes a scoped MPS query-batching adapter. Native-MPS attention equivalence and short whole-mask correction were checked; actual CUDA compilation and other checkpoint sizes remain unvalidated. See the optimization guide for current full-clip evidence.
+- Headless cache identity now includes the resolved checkpoint bytes, tracking implementation files, package versions, frame range/resolution and correction/mask fingerprints. Interactive and headless cache schemas still differ; interactive serialization reconstructs tracking status from mask/uncertainty. Cached masks do not restore official SAM memory.
 - Literal defaults, CLI overrides, hardcoded optical-flow validators, and movie names can conceal which algorithm ran. `--backend` in `tools.track_food` overrides YAML even when the flag is omitted. The general app imports experimental sampling modules even in tracking-only use.
 - Held MealState masks do not follow camera/object movement. Endpoint change/origin evidence cannot reliably distinguish all removal, occlusion, lighting, segmentation, and rearrangement effects. Existing supplied lunch pairs are both recorded as ambiguous.
 - FoodSeg103 candidates are annotation-derived oracle labels; synthetic trajectories are transformed still images. Benchmark scores do not measure unconstrained recognition, persistent real-world instance identity, molecular sensing, or current SAM tracking accuracy.
@@ -277,4 +282,4 @@ Coordinates are native image pixels, x right/y down; timestamps are zero-based f
 2. Keep initialization review, semantic IDs, and explicit correction reliable and understandable; judge output visually as well as through diagnostics. Do not treat ID stability or nonempty masks as accuracy.
 3. Keep backend selection, cached-output provenance, and the distinction between source FPS and inference speed explicit. Use [CLEANUP_PLAN.md](CLEANUP_PLAN.md) to clarify the current system before undertaking structural cleanup.
 
-These priorities follow the current tracking direction. Retained sampling, sensor, MealState, and benchmark experiments are not a request to expand their scope or replace the architecture.
+These priorities follow the current tracking direction. Retained sampling and MealState experiments, plus supporting simulated sensing and benchmarks, are not a request to expand their scope or replace the architecture.

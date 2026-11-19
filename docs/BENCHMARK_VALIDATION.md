@@ -1,5 +1,7 @@
 # Automated benchmark implementation and validation
 
+> **HISTORICAL — benchmark implementation-stage validation.** The counts and measurements below describe the recorded FoodSeg103/image-segmentation and legacy optical-flow runs, not SAM 2 video accuracy or the latest test suite. Current instructions: [BENCHMARKS.md](BENCHMARKS.md). Architecture: [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
+
 This extension preserves the original interactive prototype and wraps its existing pretrained segmentation and OpenCV tracking implementations. No new learned model or custom training was introduced.
 
 ## Actual data and model path

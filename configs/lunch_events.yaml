@@ -1,3 +1,4 @@
+# Experimental secondary MealState analysis; not continuous tracking events.
 # Explicit example pairs from the implementation request. Zero-based at 30 FPS.
 # These are supplied endpoints, not automatically found or certified clean frames.
 sample_events:

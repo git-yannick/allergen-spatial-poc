@@ -1,3 +1,5 @@
+> **HISTORICAL — initial prototype handoff (2026-11-08).** This document records the earlier optical-flow/sampling architecture, pre-Git status, and validation at that stage. Its paths, defaults, and test counts are historical. Current architecture: [PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md). Current preferred tracker: [SAM2_TRACKING.md](docs/SAM2_TRACKING.md).
+
 **Agent handoff — repeated food sampling research prototype**
 
 Prepared on 2026-11-08. This report describes the implementation and validation completed in this session. It does not claim that a participant study or a real-video accuracy evaluation has been completed.

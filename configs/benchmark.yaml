@@ -1,3 +1,5 @@
+# Supporting benchmarks; temporal tracking uses the legacy optical-flow baseline.
+# These scores do not evaluate the preferred SAM 2 video predictor.
 # Relative paths resolve from this file. Model settings come from src.config.
 dataset:
   name: foodseg103

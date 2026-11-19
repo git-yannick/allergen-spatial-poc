@@ -1,4 +1,4 @@
-"""Validate only explicitly supplied BEFORE/AFTER frame pairs."""
+"""Experimental secondary MealState analysis of explicit BEFORE/AFTER pairs; not continuous tracking."""
 import argparse
 import logging
 from pathlib import Path

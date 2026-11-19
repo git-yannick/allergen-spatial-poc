@@ -1,3 +1,5 @@
+# Legacy/general sampling example; inherits optical-flow and MealState defaults.
+# For preferred continuous SAM 2 tracking, use lunch_sam2.yaml as the template.
 # Paths are relative to this file, not the shell working directory.
 video: ../data/test_meal.mp4
 food_labels: [chicken, rice, broccoli]

@@ -1,4 +1,4 @@
-"""Headless evaluation using the existing pretrained segmentation pipeline."""
+"""Supporting segmentation benchmarks; temporal evaluation uses the legacy optical-flow baseline, not SAM 2 video tracking."""
 import argparse
 from copy import deepcopy
 import logging
@@ -46,7 +46,7 @@ def main(argv=None):
     parser.add_argument("--headless", action="store_true", help="Accepted for clarity; benchmarking is always headless")
     parser.add_argument("--smoke", action="store_true", help="Prepare/load and evaluate two small FoodSeg103 cases")
     parser.add_argument("--force", action="store_true", help="Ignore prediction cache")
-    parser.add_argument("--temporal", action="store_true", help="Also evaluate the existing tracker on prepared video variants")
+    parser.add_argument("--temporal", action="store_true", help="Also evaluate the legacy optical-flow baseline on prepared videos; does not select SAM 2")
     parser.add_argument("--render-videos", action="store_true", help="Export annotated tracking MP4s and persist every frame's masks; implies --temporal")
     parser.add_argument("--variants", nargs="+", choices=["static", "pan", "zoom", "rotation", "occlusion"])
     args = parser.parse_args(argv)

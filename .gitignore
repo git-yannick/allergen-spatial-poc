@@ -11,3 +11,16 @@ data/demo/*
 data/benchmarks/
 results/
 data/real_videos/
+
+# Local recordings and generated videos, including data/test_meal.mp4.
+*.mp4
+*.MP4
+*.mov
+*.MOV
+
+# Downloaded model checkpoints belong in .cache/, not source control.
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+.DS_Store

@@ -1,4 +1,4 @@
-"""Render existing temporal predictions as MP4s without loading any ML models."""
+"""Render cached optical-flow benchmark results as MP4s without ML inference; not the SAM 2 video workflow."""
 import argparse
 import logging
 from pathlib import Path

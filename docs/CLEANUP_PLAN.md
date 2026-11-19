@@ -1,6 +1,8 @@
 # Keep
 
-Audit date: 2026-11-15. This plan accompanies the authoritative [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md). It proposes later cleanup only. No existing file was deleted, moved, renamed, or refactored; no behavior, config, dependency, or ignore rule was changed. No ML, video processing, downloads, or dataset evaluation were run.
+Audit date: 2026-11-15. This plan accompanies the authoritative [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md). The original audit made no runtime or configuration changes. The conservative follow-up on the same date shortened README, preserved benchmark instructions in [BENCHMARKS.md](BENCHMARKS.md), added historical document headers, clarified CLI help/config comments, and extended ignore rules. No files were moved or deleted; runtime defaults, algorithms, config values and dependencies remain unchanged. No ML, video processing, downloads, or dataset evaluation were run.
+
+**Deferred technical debt:** current SAM workflows still depend on helpers under `benchmarking`, including `DiskTrackingFrames`, prediction caches and rendering. No shared-helper extraction or runtime restructuring was performed. All structural consolidation and deletion proposals below remain unimplemented.
 
 The current core is known-label initialization, explicit review, official SAM 2 video propagation, fixed semantic IDs, correction/diagnostics, and annotated export. The module/status inventory is in the overview. Classification uses exactly `CORE`, `SUPPORTING`, `LEGACY BUT USEFUL`, `EXPERIMENTAL`, `GENERATED`, `POSSIBLY OBSOLETE`, and `UNCLEAR`. A status describes purpose, not whether deleting a file is safe.
 
@@ -72,6 +74,8 @@ Keep `opencv-python`: the desktop UI needs its GUI build, and existing MP4 expor
 
 Static inspection parsed 77 Python files across `src`, `tools`, `scripts`, and `tests`. The suite was not executed: model-free tests still create/decode videos and generate trial artifacts, contrary to this audit's no-video-processing scope. Existing reports record a 92-test pass at the SAM stage; this audit does not renew that claim.
 
+The documentation-cleanup follow-up ran 12 selected unit tests successfully (config, simulated sensor, metrics, fake-segmenter cache, CLI errors and NMS), with real model/download imports and OpenCV video I/O blocked. All seven relevant CLI help paths also passed those guards. AST comparison across 77 Python files confirmed only module docstrings and argparse help changed; all six YAML configs retain identical values. The full video-processing suite was deliberately not run.
+
 | Test files | Coverage and architecture relationship |
 | --- | --- |
 | `test_sam2_tracking.py` | Fake official predictor, backend/size config, stable IDs/output ordering, missing IDs, diagnostic recovery, correction state, CPU migration, explicit fallback, filtering/review, timeline, tracking-only UI, output-cache and movie comparison integration |
@@ -97,7 +101,7 @@ The flat test layout broadly reflects the accumulated prototype stages. Twenty-o
 
 MealState analysis is a separate EXPERIMENTAL research branch, not an obsolete tracker. Its IDs are state-local; matching does not promise persistent video identities. Its video exporter holds snapshots fixed and should be described that way despite the filename `event_based_tracking.mp4`.
 
-`src/interfaces.py` is **UNCLEAR** as an actively maintained contract: its seven protocols are documented in the README/initial handoff, but AST searches found no importing code/tests and no active type-checker configuration. Duck typing works without explicit inheritance/imports, so that alone is not deletion evidence. The protocol lacks SAM correction/metadata methods now used by callers. Decide whether it is maintained extension documentation or stale scaffolding before changing it; retain it for this audit.
+`src/interfaces.py` is **UNCLEAR** as an actively maintained contract: its seven protocols are documented in the initial handoff, but AST searches found no importing code/tests and no active type-checker configuration. Duck typing works without explicit inheritance/imports, so that alone is not deletion evidence. The protocol lacks SAM correction/metadata methods now used by callers. Decide whether it is maintained extension documentation or stale scaffolding before changing it; retain it for this audit.
 
 # Consolidate
 
@@ -127,17 +131,17 @@ The initial structural improvement should be modest: establish ownership for sha
 
 # Archive
 
-The following are historical evidence worth preserving, with an eventual `docs/history/` or equivalent navigation boundary. No archive/move was performed.
+The following are historical evidence worth preserving. Prominent historical headers now mark them in place, with links to current guides. No archive/move was performed; a future `docs/history/` directory is optional.
 
 | Item | Classification | Why archive rather than present as current architecture |
 | --- | --- | --- |
-| `AGENT_HANDOFF.md` | POSSIBLY OBSOLETE as live instructions | Initial 22-test handoff explicitly says SAM video tracking is not used. That is superseded. Its original setup/decisions remain useful history |
+| `AGENT_HANDOFF.md` | LEGACY BUT USEFUL with historical header | Formerly misleading as live instructions: the initial 22-test handoff says SAM video tracking is not used. That is superseded. Its original setup/decisions remain useful history |
 | `VALIDATION.md` | LEGACY BUT USEFUL | Records early staged validation, original sampling/flow assumptions and test counts; not the current system contract |
 | `docs/BENCHMARK_VALIDATION.md` | LEGACY BUT USEFUL | Earlier ten-case oracle-label static/synthetic results and 39-test stage; not SAM performance |
 | `docs/TRACKING_VIDEO_VALIDATION.md` | LEGACY BUT USEFUL | Benchmark-video exporter validation and 44-test stage; still useful evidence for that exporter, not a current complete test inventory |
 | Selected `results/.../REPORT.md`, summaries and validation JSON | GENERATED | Run-specific provenance belongs to its run, not architecture instructions. Preserve important review decisions and curate durable evidence before discarding redundant runs |
 
-Do not archive `docs/SAM2_TRACKING.md` as obsolete: it is the current specialized implementation/validation guide. Keep `docs/MEAL_STATES.md` and `docs/BENCHSEG.md` as scoped guides. `docs/demo-change.png` is referenced by README and the old handoff; retain it with an explicit synthetic caption. A historical document may accurately describe its own run even when it is misleading as current onboarding.
+Do not archive `docs/SAM2_TRACKING.md` as obsolete: it is the current specialized implementation/validation guide. Keep `docs/MEAL_STATES.md` and `docs/BENCHSEG.md` as scoped guides. `docs/demo-change.png` remains referenced by the historical handoff; retain it as an explicitly synthetic historical asset. A historical document may accurately describe its own run even when it is misleading as current onboarding.
 
 # Candidate for deletion
 
@@ -177,7 +181,7 @@ The last four helper/baseline/preview rows require a research-evidence decision 
 
 `.gitignore` already covers the major generated directories above, including all `results/`, all `.cache/`, generated benchmark/real/demo data, environments/bytecode, and `outputs/*` with the placeholder exception. Source docs link into ignored local results; those links will not resolve in a clean checkout without a separately supplied evidence bundle. Do not present those artifacts as guaranteed installed examples.
 
-Two gaps to document for a later change: the manual example path `data/test_meal.mp4` is outside the specific ignored data subtrees; `.DS_Store` has no generic rule (the observed instance is covered by `results/`). This audit does not change ignore rules.
+The follow-up adds `.DS_Store`, MP4/MOV patterns (including uppercase extensions), and checkpoint patterns (`*.pt`, `*.pth`, `*.ckpt`, `*.safetensors`). This covers the manual `data/test_meal.mp4` path and stray videos/weights outside the normal generated directories. No data was removed or untracked. Inspection found no tracked videos/checkpoints or files over 5 MB; the intentionally tracked `docs/demo-change.png` is a documentation asset.
 
 Keep the existing broad convention: `data/` inputs, `.cache/` caches/weights, `outputs/` interactive trials, `results/` evaluation/export runs. Introducing both `models/` and another `cache/` now would duplicate the established Hugging Face cache layout without benefit. Directory cleanliness should come from clear ownership/retention and manifests, not moving expensive files for appearance.
 
@@ -186,18 +190,19 @@ Keep the existing broad convention: `data/` inputs, `.cache/` caches/weights, `o
 | Document | Current assessment | Recommended role |
 | --- | --- | --- |
 | `docs/PROJECT_OVERVIEW.md` | New code-traced architecture, current defaults versus preferred direction | Single authoritative architecture overview; update when call paths/defaults change |
-| `README.md` | Current SAM introduction plus lengthy MealState, original sampling, benchmark and old validation instructions | Short landing page later: current command/setup, scope, link to overview and specialized guides; avoid treating every mode as equally primary |
+| `README.md` | Concise SAM-first landing page, setup, output locations and scoped guide links | Keep as navigation; deep implementation and benchmark detail live in the linked guides |
+| `docs/BENCHMARKS.md` | Operating details preserved from the previous README; temporal/real-video tooling explicitly uses legacy optical flow | Supporting benchmark/validation guide, not current SAM evaluation |
 | `docs/SAM2_TRACKING.md` | Most current specialized SAM handoff: official model, memory/device adapter, review, correction, recorded output/limits | Retain detailed implementation/setup and scoped validation; link from overview |
 | `docs/MEAL_STATES.md` | Describes implemented explicit endpoint workflow and cached visualization | Retain secondary research guide; “default” describes general app defaults, not preferred SAM direction |
 | `docs/BENCHSEG.md` | Local adapter format and access/licensing investigation | Retain benchmark-specific guide; distinguish fixture support from actual dataset evaluation |
-| `AGENT_HANDOFF.md` | Superseded live architecture; SAM-not-used statement contradicts current code | Historical initial handoff, never primary onboarding |
+| `AGENT_HANDOFF.md` | Superseded architecture clearly marked historical, with current guide links | Historical initial handoff, never primary onboarding |
 | `VALIDATION.md`, `docs/BENCHMARK_VALIDATION.md`, `docs/TRACKING_VIDEO_VALIDATION.md` | Useful staged evidence with old test counts/workflow scope | Dated historical reports; preserve original run conditions and backend |
 | `data/README.md` | Useful source/input/demo instructions | Keep and link; reconcile the unignored manual video location during a separate approved change |
 | `docs/CLEANUP_PLAN.md` | Audit recommendations and evidence, not an executed restructure | Maintenance plan, subordinate to overview for runtime truth |
 
 Specific performance/documentation traps:
 
-- “92 tests pass” in README is a recorded SAM-stage result; 22/39/44-test reports refer to earlier stages. Avoid undated current pass claims without a new run.
+- The previous README’s “92 tests pass” was a recorded SAM-stage result; 22/39/44-test reports refer to earlier stages. README no longer claims a current full-suite pass, and the SAM guide labels its 92-test result as historical. Avoid undated pass claims without a new run.
 - The historical ten-case static FoodSeg103 report has approximately 0.596 mean IoU. The currently inspected `results/foodseg103/summary.json` contains a later two-case summary (approximately 0.551). Reusing the same result root can overwrite the aggregate; do not compare these as one unchanged run.
 - The temporal summary has ten trajectories from two source images and five transforms, approximately 0.496 mean IoU. That is not ten independent real meal videos and not a SAM evaluation.
 - The lunch SAM report's 30 FPS describes the source/movie. Recorded processing is approximately 0.1777 FPS after MPS memory failure and CPU continuation. No real-time claim is supported.
@@ -236,7 +241,7 @@ configs/
 tests/                          # optional grouping by tracking/meal/benchmark/shared
 docs/
   PROJECT_OVERVIEW.md, CLEANUP_PLAN.md
-  SAM2_TRACKING.md, MEAL_STATES.md, BENCHSEG.md
+  SAM2_TRACKING.md, MEAL_STATES.md, BENCHMARKS.md, BENCHSEG.md
   history/                      # original handoff and staged validation records
   demo-change.png
 data/README.md                  # maintained source guide

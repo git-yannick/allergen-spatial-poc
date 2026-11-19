@@ -1,4 +1,4 @@
-"""Test an unannotated real recording with the existing segmentation/tracking pipeline."""
+"""Legacy optical-flow baseline validation. For preferred SAM 2 tracking use tools.track_food."""
 import argparse
 import logging
 from pathlib import Path

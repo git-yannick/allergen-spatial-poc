@@ -1,4 +1,4 @@
-"""Offline research application. Run: python -m src.app --demo."""
+"""General research app with legacy optical-flow and experimental MealState defaults. Preferred SAM 2 workflow: python -m tools.track_food --config configs/lunch_sam2.yaml --review."""
 import argparse
 import logging
 from pathlib import Path
@@ -11,6 +11,7 @@ from .data_logger import TrialLogger
 from .mask_editor import MaskEditor
 from .meal_sampling import MealStateSampleController
 from .sampling import MousePositionProvider, KeyboardSampleTrigger, SampleController
+from .tracked_sampling import TrackedSamplingController
 from .segmentation import GroundedSAM2Segmenter, DemoSegmenter, ManualSegmenter
 from .sensor_simulation import ConfigurableSensorSimulator
 from .tracking import OpticalFlowFoodTracker, TrackingTimeline
@@ -69,7 +70,13 @@ class ResearchApplication:
             self.logger.state["source"]["image_sequence"] = [str(p) for p in self.source.files]
         self.logger.save_image("frames/initial.png", self.frame.image)
         self.logger.flush()
-        if self.config["meal_states"]["enabled"]:
+        if self.config["sampling"]["enabled"]:
+            self.sampler = TrackedSamplingController(self._sensor_factory(), self.logger, self.config["sampling"])
+            self.logger.state["coordinate_system"] = "Tracking-view pixels; sample coordinates belong to their captured AFTER frame only"
+            if getattr(self.source, "native_shape", None):
+                self.logger.state["source"]["native_resolution"] = list(self.source.native_shape[::-1])
+            self.logger.flush()
+        elif self.config["meal_states"]["enabled"]:
             self.sampler = MealStateSampleController(self.position, self._sensor_factory(), self.logger,
                                                     self._segment_frame, self.config)
         else:
@@ -120,6 +127,8 @@ class ResearchApplication:
         self.message = ("Masks accepted. SPACE saves BEFORE; ENTER segments AFTER. Click is optional."
                         if isinstance(self.sampler, MealStateSampleController) else
                         "Masks accepted. Click a location, then SPACE.")
+        if isinstance(self.sampler, TrackedSamplingController):
+            self.message = "SPACE: start sample. ENTER: clean AFTER. Y: confirm, N/ESC: cancel."
         try:
             self.timeline.initialize(self.frame, self.components)
         except (ValueError, RuntimeError, ImportError) as exc:
@@ -144,6 +153,8 @@ class ResearchApplication:
     def seek(self, index):
         if self.review:
             raise ValueError("Accept masks with A before moving through the video.")
+        if isinstance(self.sampler, TrackedSamplingController) and self.sampler.state == "AWAITING_REVIEW":
+            raise ValueError("Y confirms or N/ESC rejects the captured AFTER before playback continues")
         if index < self.frame.index and not getattr(self.source, "supports_seeking", True):
             raise ValueError("This source does not support backward stepping.")
         if self.config["meal_states"]["enabled"] and not self.config["meal_states"]["playback_tracking"]:
@@ -152,6 +163,8 @@ class ResearchApplication:
             self.components = [c.copy() for c in state.components] if state else []
         else:
             self.frame, self.components = self.timeline.seek(index)
+        if isinstance(self.sampler, TrackedSamplingController):
+            self.sampler.observe(self.frame, self.components)
         if self.config["meal_states"]["enabled"] and isinstance(self.position, MousePositionProvider):
             self.position.clear()
 
@@ -163,6 +176,12 @@ class ResearchApplication:
 
     def handle_key(self, key):
         if key < 0:
+            return
+        if key == 27 and isinstance(self.sampler, TrackedSamplingController) and self.sampler.pending:
+            try:
+                self.sampler.cancel(); self.message = "Sample cancelled; no sensor result drawn."
+            except (ValueError, OSError) as exc:
+                self.message = str(exc)
             return
         if key in LEFT_KEYS or key in RIGHT_KEYS:
             if not self.paused:
@@ -182,13 +201,15 @@ class ResearchApplication:
             key += 32
         if self.review and self.handle_review_key(key):
             return
+        if not self.review and isinstance(self.sampler, TrackedSamplingController) and self.handle_sampling_key(key):
+            return
         if self.config["tracking"]["tracking_only"] and not self.review:
             if key in {ord("i"), ord("k")} and isinstance(self.timeline, SAM2TrackingTimeline):
                 self.paused = True
                 self.click_correction_mode = 1 if key == ord("i") else 0
                 self.message = "Select component with TAB; click a positive food point." if key == ord("i") else "Select component with TAB; click a negative background point."
                 return
-            if self.trigger.action(key):
+            if self.trigger.action(key) and not isinstance(self.sampler, TrackedSamplingController):
                 self.paused = True
                 self.message = "Tracking-only mode: P plays, E edits a mask, I/K correct with a click."
                 return
@@ -238,6 +259,36 @@ class ResearchApplication:
                 self.history_page = 0
             except ValueError as exc:
                 self.message = str(exc)
+
+    def handle_sampling_key(self, key):
+        if self.sampler.state == "AWAITING_REVIEW" and key in {ord("p"), ord("e"), ord("i"), ord("k")}:
+            self.message = "Review uses the frozen AFTER state. Y confirms; N/ESC rejects before playback or mask correction."
+            return True
+        action = self.trigger.action(key)
+        if action is None and key not in {ord("y"), ord("n"), ord("m")}:
+            return False
+        try:
+            if action == "sample":
+                self.sampler.start(self.frame, self.components)
+                if hasattr(self.position, "clear"): self.position.clear()
+                self.message = "BEFORE saved; tracking continues. ENTER after hand/chopsticks leave."
+            elif action == "confirm":
+                self.paused = True
+                result = self.sampler.complete(self.frame, self.components)
+                if hasattr(self.position, "clear"): self.position.clear()
+                self.message = f"{result.status}: Y confirms; N rejects. TAB/click selects; M overrides."
+            elif key == ord("y"):
+                event = self.sampler.accept()
+                self.message = f"Sample {event.sample_id}: {event.detection_status}, {event.food_component_label}; simulated {event.sensor_result}."
+            elif key == ord("n"):
+                self.sampler.cancel("Researcher rejected association", rejected=True)
+                self.message = "Sample rejected; no sensor result drawn."
+            elif key == ord("m"):
+                self.sampler.manual_select(self.selected_id, self.position.position())
+                self.message = "Manual component/location proposed. Y confirms and draws one simulated result."
+        except (ValueError, OSError, RuntimeError) as exc:
+            self.message = str(exc)
+        return True
 
     def handle_review_key(self, key):
         try:
@@ -309,6 +360,10 @@ class ResearchApplication:
                 return
             if isinstance(self.position, MousePositionProvider):
                 self.position.set_position(*position)
+            if isinstance(self.sampler, TrackedSamplingController) and self.sampler.state == "AWAITING_REVIEW":
+                from .sampling import component_at
+                component, _ = component_at(self.sampler.pending.after.components, *position)
+                if component: self.selected_id = component.component_id
             if self.review:
                 from .sampling import component_at
                 component, _ = component_at(self.components, *position)
@@ -329,7 +384,18 @@ class ResearchApplication:
             lines += ["", *wrap(self.message, 48)[:4], "", "TAB: select | O: overlays"]
             lines += (["L: choose label | Y: relabel selected", "D: reject | V: restore duplicate alternatives", "N: new | C: replace | B: append mask", "ENTER: polygon | A: accept"] if self.review else
                       ["P: play/pause | arrows or , .: step", "E: correct mask with C/B, then A", "I: positive click | K: negative click"])
-            return lines+["R: new trial | Q/ESC: save & exit"]
+            if isinstance(self.sampler, TrackedSamplingController):
+                lines += ["", "SAMPLING: " + self.sampler.state, "SPACE: BEFORE | ENTER: clean AFTER",
+                          "Y: confirm | N/ESC: cancel/reject", "Review: TAB/click selects; M overrides"]
+                if self.sampler.pending and self.sampler.pending.analysis:
+                    lines.append("Detection: " + self.sampler.pending.analysis.status)
+                    for candidate in self.sampler.pending.analysis.candidates:
+                        lines.append(f"{candidate['semantic_label']}: score {candidate['score']:.3f}")
+                for event in self.sampler.samples[-3:]:
+                    lines.append(f"#{event.sample_id} {event.food_component_label}: {event.detection_status}")
+                if self.sampler.samples:
+                    lines.append("SIMULATED SENSOR: " + str(self.sampler.samples[-1].sensor_result))
+            return lines+["R: new trial | Q: save & exit"] if isinstance(self.sampler, TrackedSamplingController) else lines+["R: new trial | Q/ESC: save & exit"]
         last_frame = self.source.frame_count-1 if self.source.frame_count is not None else "unbounded"
         lines = [self.logger.trial_id + (" | SYNTHETIC DEMO" if isinstance(self.source, DemoVideoSource) else ""),
                  f"Frame {self.frame.index}/{last_frame}  |  {self.frame.timestamp:.3f} s",
@@ -374,6 +440,11 @@ class ResearchApplication:
         return lines
 
     def render(self):
+        if isinstance(self.sampler, TrackedSamplingController):
+            current = [s for s in self.sampler.samples if s.status == "completed" and s.after_frame_index == self.frame.index]
+            return self.ui.render(self.frame, self.panel_lines(), self.components, self.position.position(), current,
+                                  self.sampler.overlay_for(self.frame.index), polygon=self.editor.vertices,
+                                  selected_id=self.selected_id, overlays=self.overlays)
         completed = [event for event in self.sampler.samples if event.status == "completed"]
         last = completed[-1] if completed else None
         change_mask = self.sampler.last_change.mask if (last and last.after_frame_index == self.frame.index) else None

@@ -18,6 +18,9 @@ CSV_FIELDS = ["trial_id", "sample_id", "timestamp", "frame_index", "x", "y", "co
               "before_mask_reference", "after_mask_reference", "changed_region_mask_reference"]
 CSV_FIELDS += ["meal_state_before", "meal_state_after", "sample_origin_region_reference",
                "sample_origin_region_after_reference", "origin_confidence", "ambiguity_state", "origin_method"]
+CSV_FIELDS += ["timestamp_start", "timestamp_complete", "detection_status", "researcher_confirmed",
+               "researcher_corrected", "review_decision", "coordinate_frame", "normalized_frame_xy",
+               "component_relative_xy", "component_reference_bbox"]
 
 
 def utc_now():
@@ -98,7 +101,7 @@ class TrialLogger:
         self.event("components_saved", snapshot_kind=kind, frame_index=frame_index, component_ids=[c.component_id for c in components])
 
     def update_samples(self, samples):
-        self.state["samples"] = [asdict(sample) for sample in samples]
+        self.state["samples"] = [sample.to_dict() if sample.detection_status is not None else asdict(sample) for sample in samples]
         self.flush()
         path = self.path / "samples.csv"
         temp = path.with_suffix(".csv.tmp")

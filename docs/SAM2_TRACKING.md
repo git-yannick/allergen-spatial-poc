@@ -1,10 +1,18 @@
 # Continuous food-component tracking with SAM 2.1
 
-This mode recognizes/reviews food once, then uses Meta's official SAM 2 video predictor for all later masks. It does not run per-frame Grounding DINO or meal-state/sample-origin analysis. The event-based workflow, sensor simulation, original flow tracker, and FoodSeg103 benchmark remain available independently.
+**Current preferred continuous tracker.** This is the implementation/setup guide; [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) is the authoritative architecture overview. `tools.track_food` defaults to `sam2_video`, and `configs/lunch_sam2.yaml` explicitly selects it. The general app defaults and optical-flow benchmarks are retained for compatibility; they are not SAM 2 evaluation paths.
 
-The completed lunch validation and its limitations are recorded in [the Run A report](../results/real_videos/lunch_IMG_2807/sam2_reviewed/REPORT.md). The 863-frame Tiny run took 4,855.90 seconds at 0.1777 processing FPS, with MPS-to-CPU fallback. It substantially improves the main food masks in sampled comparisons, but misses the relocated broccoli piece near the end. Automatic warning counts are not coverage accuracy. The original and new test suites total 92 passing tests. Run B's filtered plus previously reviewed initialization is bit-identical to Run A, so its video was reused without another full propagation pass.
+This mode recognizes/reviews food once, then uses Meta's official SAM 2 video predictor for all later masks. It does not run per-frame Grounding DINO or meal-state/sample-origin analysis. Optical flow remains a legacy baseline / explicit fallback. MealState and sample-origin analysis remain experimental secondary workflows; simulated sensing, logging and benchmarks remain supporting research infrastructure.
+
+The recorded lunch validation and its limitations are in [the Run A report](../results/real_videos/lunch_IMG_2807/sam2_reviewed/REPORT.md), a local ignored artifact not supplied by a source checkout. The 863-frame Tiny run took 4,855.90 seconds at 0.1777 processing FPS, with MPS-to-CPU fallback. It substantially improves the main food masks in sampled comparisons, but misses the relocated broccoli piece near the end. Automatic warning counts are not coverage accuracy. The SAM implementation-stage validation recorded 92 passing tests; that is historical evidence, not a new full-suite result from the documentation cleanup. Run B's filtered plus previously reviewed initialization is bit-identical to Run A, so its video was reused without another full propagation pass.
+
+## Current study preset and active timing
+
+See [SAM2_OPTIMIZATION.md](SAM2_OPTIMIZATION.md) for the current measured 360×640 study preset, MPS memory improvements, CUDA/VOS configuration, `--benchmark` / `--start-frame` commands, diagnostic fields, and complete-mask correction. Native interactive review uses `configs/lunch_sam2_optimized.yaml`. The original recorded Run A output below is retained as a baseline; its old elapsed time is not a trustworthy hardware comparison.
 
 ## Run A: existing reviewed initialization
+
+The original completed Run A is stored at `results/real_videos/lunch_IMG_2807/sam2_reviewed/`. To run its conservative config with the current adapter, use a separate output directory to preserve that baseline. For the faster current preset, use the optimization guide instead.
 
 From the project directory with its virtual environment active:
 
@@ -12,7 +20,7 @@ From the project directory with its virtual environment active:
 python -m tools.track_food \
   --config configs/lunch_sam2.yaml \
   --initial-masks results/real_videos/lunch_IMG_2807/reviewed/initial_tracking_masks \
-  --output results/real_videos/lunch_IMG_2807/sam2_reviewed
+  --output results/real_videos/lunch_IMG_2807/sam2_reviewed_new
 ```
 
 The configured source is the existing unannotated 540×960 working copy of `/Users/yannick/Desktop/IMG_2807.MOV`. It preserves all 863 original frames at 30 FPS. The original 2160×3840 MOV is unchanged. Existing reviewed masks are loaded directly; detection is not rerun. The old IDs are mapped once:
@@ -43,7 +51,7 @@ The summary records checkpoint, requested/effective device and fallback reason, 
 
 ## Installation and model selection
 
-The project already had Transformers image weights. Official SAM 2 video inference uses the same Tiny model family with Meta's original checkpoint serialization:
+For a fresh environment, install `requirements-ml.txt` first (see [README setup](../README.md#quick-start)). Official SAM 2 video inference uses the same Tiny model family as the Transformers image segmenter, with Meta's original checkpoint serialization:
 
 - Predictor source: [facebookresearch/sam2](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4), pinned commit `2b90b9f5ceec907a1c18123530e92e794ad901a4`.
 - Tiny checkpoint: `sam2.1_hiera_tiny.pt`, [facebook/sam2.1-hiera-tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5), revision `de431c4043854a71d8101e17995dfe596bf101a5`.
@@ -75,7 +83,7 @@ Device selection uses available CUDA, MPS, then CPU, or the explicit `--device` 
 
 This development Mac has 16 GB unified RAM. Eagerly materializing all 863 normalized 1024×1024 RGB frames would require over 10 GB before model/attention memory. A bounded two-frame CPU loader supplies the official predictor's list-like video-image input using the official PIL resize and normalization. Only loading is adapted during `init_state`; Meta's prompt, memory, mask decoder, and propagation logic remain unchanged. State tensors are offloaded to CPU by default.
 
-MPS successfully loaded/prompts Tiny but ran out of memory at frame 16 during the reviewed validation, triggering the logged CPU continuation. CPU inference is slow and is not a real-time playback path on this machine. The summary records the final device and fallback reason. CUDA-only small-hole filling is disabled; official dynamic-mask stability behavior remains enabled. The optional `clear_non_cond_mem_around_input` setting remains at its official false default because the pinned upstream implementation calls a missing helper when that option is enabled. Corrections still use the supported prompt/propagation API.
+The original adapter ran out of MPS memory at frame 16 during reviewed validation, triggering CPU continuation. The optimized query-batched/auto-precision preset now survives the controlled 120-frame MPS comparison; see the optimization guide for current measurements and full-clip scope. CPU inference is slow and is not a real-time playback path on this machine. The summary records the final device and fallback reason. CUDA-only small-hole filling is disabled; official dynamic-mask stability behavior remains enabled. The optional `clear_non_cond_mem_around_input` setting remains at its official false default because the pinned upstream implementation calls a missing helper when that option is enabled. Corrections still use the supported prompt/propagation API.
 
 ## Recognition/proposal selection and Run B
 
