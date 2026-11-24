@@ -28,7 +28,7 @@ RIGHT_KEYS = {63235, 65363, 2555904, 16777236, 3, ord(".")}
 
 class ResearchApplication:
     def __init__(self, config, source, segmenter=None, position_provider=None,
-                 sample_trigger=None, tracker=None, sensor_factory=None, change_detector=None):
+                 sample_trigger=None, tracker=None, sensor_factory=None, change_detector=None, logger=None):
         self.config, self.source = config, source
         self.ui = ResearchUI()
         self.position = position_provider or MousePositionProvider()
@@ -36,7 +36,7 @@ class ResearchApplication:
         self._tracker = tracker or (ConfiguredTracker(config, source, config["device"]) if config["tracking"]["backend"] == "sam2_video" else OpticalFlowFoodTracker(config["tracking"]))
         self._sensor_factory = sensor_factory or (lambda: ConfigurableSensorSimulator(config["sensor"]))
         self._change_detector = change_detector or RGBChangeDetector(config["change_detection"])
-        self.logger = TrialLogger(config["output_path"], config)
+        self.logger = logger or TrialLogger(config["output_path"], config)
         self.frame = source.read(0)
         self.segmentation_error = None
         try:

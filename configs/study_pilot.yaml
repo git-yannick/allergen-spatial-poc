@@ -1,0 +1,21 @@
+# Pilot fixtures, not a finalized scientific protocol or real allergen truth.
+version: 1
+output_dir: ../results/study
+order:
+  - {scenario_id: meal_01, condition: A}
+  - {scenario_id: meal_01, condition: B}
+participant_orders:
+  P002:
+    - {scenario_id: meal_01, condition: B}
+    - {scenario_id: meal_01, condition: A}
+scenarios:
+  meal_01:
+    target_allergen: peanut
+    components: [rice, broccoli, tofu, fried chicken]
+    sensor_sequence: [NEGATIVE, NEGATIVE, INVALID, NEGATIVE, POSITIVE]
+    # No sample cap: beyond the sequence, continue returning this result.
+    exhausted_result: INVALID
+    ground_truth_decision: DO_NOT_EAT
+    dry_run_positions: [[222, 172], [75, 172], [70, 60], [220, 60]]
+    tracking_config: lunch_sam2_study.yaml
+    initial_masks: ../results/real_videos/lunch_IMG_2807/reviewed/initial_tracking_masks

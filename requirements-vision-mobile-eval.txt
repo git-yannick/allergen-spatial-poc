@@ -1,0 +1,3 @@
+# Install with --no-deps --target .cache/lightweight_eval/mobile_deps.
+# Reuse the existing torch/torchvision environment; do not upgrade study packages.
+timm==0.9.16

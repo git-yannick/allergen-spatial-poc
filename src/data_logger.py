@@ -61,7 +61,8 @@ class TrialLogger:
         self.flush()
         self.update_samples([])
 
-    def _json(self, path, value):
+    @staticmethod
+    def _json(path, value):
         temp = path.with_suffix(path.suffix + ".tmp")
         temp.write_text(json.dumps(value, indent=2, allow_nan=False) + "\n")
         os.replace(temp, path)

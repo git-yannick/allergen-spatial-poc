@@ -48,12 +48,17 @@ DEFAULTS = {
 }
 
 
-def merge(base, overrides):
+def merge(base, overrides, path=()):
     result = deepcopy(base)
     for key, value in overrides.items():
         if key not in base:
+            if path == ('tracking', 'sam2') and key == 'memory_overrides':
+                from .sam2_memory_experiments import validate_memory
+                validate_memory(value)
+                result[key] = deepcopy(value)
+                continue
             raise ValueError(f"Unknown configuration key: {key}")
-        result[key] = merge(base[key], value) if isinstance(value, dict) and key not in {"sequences", "probabilities", "label_aliases"} else value
+        result[key] = merge(base[key], value, path+(key,)) if isinstance(value, dict) and key not in {"sequences", "probabilities", "label_aliases"} else value
     return result
 
 

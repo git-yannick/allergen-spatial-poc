@@ -53,12 +53,28 @@ For the optional explicit sampling pipeline, run the model-free six-case demo:
 
 Inspect `outputs/sampling_demo/trial_###/demo_summary.json` and `sampling/sample_###/debug.png`. The [sampling guide](docs/SAMPLING_PIPELINE.md) covers the lunch SAM command with `--review --sampling`, SPACE/ENTER endpoint capture, researcher confirmation, simulated results and event logs. Sampling analysis reuses tracked masks without additional segmentation.
 
+## Pilot experiment
+
+Run the participant/researcher interface with the same sampling and logging pipeline:
+
+```bash
+.venv/bin/python -m tools.run_experiment --config configs/study_pilot.yaml \
+  --participant P001 --mode dry-run
+```
+
+The terminal prints separate local browser links. A shows chronological sensor results; B adds local spatial sample history. Participants choose when to finish, make an Eat / Do not eat decision, and enter confidence. Session data is saved under `results/study/P001/session_<id>/`. Use `--headless-demo` for a complete model-free A/B validation or `--mode live` for the existing tracked-video runtime. See [experiment setup, controls, restart and CSV export](docs/EXPERIMENT_SUITE.md).
+
 ## Documentation
 
 - [Project overview — authoritative architecture](docs/PROJECT_OVERVIEW.md)
 - [SAM 2 — current tracking implementation, setup, review, and corrections](docs/SAM2_TRACKING.md)
 - [Tracking optimization — measured study preset and short-run commands](docs/SAM2_OPTIMIZATION.md)
+- [Lightweight tracking comparison — MPS, MLX and MobileSAM measurements on M1](docs/LIGHTWEIGHT_TRACKING_COMPARISON.md)
+- [Apple video backends — SAM2, EdgeTAM MPS/CoreML gate and EfficientTAM ONNX](docs/APPLE_VIDEO_TRACKING_COMPARISON.md)
+- [Experimental CUTIE B_10 plus internal resolution — measurements and inactive setup recommendation](docs/CUTIE_ROI_RESOLUTION_COMPARISON.md)
+- [CUTIE held-out meal validation — 3/5/6 objects, quality review and exported videos](docs/CUTIE_CROSS_VIDEO_VALIDATION.md)
 - [Explicit sampling — tracked endpoint changes, researcher review and event logs](docs/SAMPLING_PIPELINE.md)
+- [Experiment suite — conditions, sessions, participant flow and pilot commands](docs/EXPERIMENT_SUITE.md)
 - [Cleanup plan — technical debt and postponed consolidation](docs/CLEANUP_PLAN.md)
 - [Benchmarks — supporting FoodSeg103 and legacy optical-flow validation](docs/BENCHMARKS.md)
 - [MealState — experimental endpoint analysis and held-snapshot visualization](docs/MEAL_STATES.md)

@@ -20,6 +20,9 @@ food-sampling = "src.app:main"
 [tool.setuptools]
 packages = ["src", "src.benchmarking", "tools"]
 
+[tool.setuptools.package-data]
+src = ["experiment_ui.html"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

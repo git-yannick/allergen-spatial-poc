@@ -1,0 +1,38 @@
+# Opt-in SAM2 MPS memory preset; the original study preset remains unchanged.
+# Validated on the two existing 120-frame clips; no new global default.
+video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
+food_labels:
+- rice
+- broccoli
+- tofu
+- fried chicken
+device: auto
+output_path: ../outputs/lunch_sam2_memory_candidate
+model:
+  cache_dir: ../.cache/huggingface
+  local_files_only: true
+tracking:
+  backend: sam2_video
+  tracking_only: true
+  filter_proposals: true
+  label_aliases:
+    tofu with sauce: tofu
+  max_dimension: 640
+  sam2:
+    size: tiny
+    precision: auto
+    image_size: 640
+    compile_vos: false
+    offload_video_to_cpu: true
+    offload_state_to_cpu: true
+    async_frame_loading: true
+    mps_attention_query_chunk_size: 512
+    mps_cache_gc_interval: 8
+    mps_cache_high_watermark: 0.75
+    memory_overrides:
+      num_maskmem: 2
+      memory_temporal_stride_for_eval: 2
+      max_cond_frames_in_attn: 1
+      max_obj_ptrs_in_encoder: 4
+meal_states:
+  enabled: false

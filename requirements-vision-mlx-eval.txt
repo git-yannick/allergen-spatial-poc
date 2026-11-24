@@ -1,0 +1,10 @@
+# Experimental only: isolated Python 3.14 environment, never the study .venv.
+mlx-sam @ git+https://github.com/avbiswas/sam2-mlx.git@fbeafa7531be454b8f42d89c13d1e90024a63f6b
+mlx==0.32.4
+mlx-metal==0.32.4
+numpy==2.5.5
+opencv-python==5.1.0.95
+pillow==13.0.0
+safetensors==0.8.0
+huggingface-hub==2.4.0
+PyYAML==6.0.3

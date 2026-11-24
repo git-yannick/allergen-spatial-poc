@@ -1,0 +1,29 @@
+# Paths are relative to this file. Override this file or use --video when moving data.
+application_config: ../configs/lunch_sam2_study.yaml
+cutie:
+  source: ../.cache/cutie_eval/source
+  dependencies: ../.cache/cutie_eval/deps
+  checkpoint: ../.cache/cutie_eval/weights/cutie-small-mega.pth
+  source_commit: ec5cdd4cf16f75c73ad785a2f96fb97dbad4125a
+  checkpoint_sha256: f8b52a9c68e7d84f26d52eb771613ad36f7c6ac46a193e093e12ca39f27dd48f
+sequences:
+  primary:
+    video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
+    start_frame: 0
+    frames: 120
+    initial_masks: ../results/real_videos/lunch_IMG_2807/reviewed/initial_tracking_masks
+    cached_reference: ../results/cutie_comparison/cutie_small/primary
+  difficult:
+    video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
+    start_frame: 740
+    frames: 120
+    initial_state_from: ../results/real_videos/lunch_IMG_2807/sam2_optimized
+    cached_reference: ../results/cutie_comparison/cutie_small/difficult
+  broccoli_stress:
+    alias_of: difficult
+    # Existing broccoli stress test IS the difficult 740–859 clip. No new clip.
+    video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
+    start_frame: 740
+    frames: 120
+    initial_state_from: ../results/real_videos/lunch_IMG_2807/sam2_optimized
+    cached_reference: ../results/cutie_comparison/cutie_small/difficult

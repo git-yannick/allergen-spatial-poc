@@ -1,0 +1,20 @@
+# Researcher-defined setup rectangles in the accepted 360x640 tracking view.
+# Same FIXED rectangle for primary 0–119 and difficult 740–859; no ROI detection.
+profile_config: cutie_sequences.yaml
+workspace: {x: 0, y: 96, width: 360, height: 368}
+setup:
+  accepted_food_union_xyxy: [2, 138, 342, 439]
+  method: Visual review of complete plate/workspace plus offline cached-mask coverage audit
+  margin_definition: Fraction of workspace width/height on each side; clipped to frame then expanded to stride-16 vertical boundaries
+configurations:
+  full: {enabled: false}
+  A_20: {enabled: true, x: 0, y: 16, width: 360, height: 528}
+  B_10: {enabled: true, x: 0, y: 48, width: 360, height: 464}
+  C_safe: {enabled: true, x: 0, y: 80, width: 360, height: 400}
+correction:
+  frame_index: 820
+  mask: ../results/real_videos/lunch_IMG_2807/optimization_review/broccoli_full_f820.png
+  cached_predictions: ../results/cutie_comparison/cutie_small/difficult
+reference:
+  primary: ../results/cutie_comparison/cutie_small/primary
+  difficult: ../results/cutie_comparison/cutie_small/difficult

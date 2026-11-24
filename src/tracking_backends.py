@@ -10,6 +10,10 @@ class ConfiguredTracker:
     def __init__(self, config, source, device="auto", sam_factory=SAM2VideoTracker):
         self.config, self.source = config, source
         self.backend = config["tracking"]["backend"]
+        if (self.backend == 'sam2_video' and sam_factory is SAM2VideoTracker
+                and config['tracking']['sam2'].get('memory_overrides')):
+            from .sam2_memory_experiments import MemoryExperimentTracker
+            sam_factory = MemoryExperimentTracker
         self.tracker = (sam_factory(config, source, device) if self.backend == "sam2_video" else
                         OpticalFlowFoodTracker(config["tracking"]))
         self.fallback_reason = None

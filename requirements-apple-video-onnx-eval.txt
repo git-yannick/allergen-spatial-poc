@@ -1,0 +1,11 @@
+# Separate Python >=3.13 environment; tested with Python 3.14.10.
+# These are experimental dependencies, not study-environment upgrades.
+kubrick-tracking @ git+https://github.com/egordm/kubrick-tracking.git@9f19858a7f06680cf818dbb0b4634667b56db740
+onnxruntime==1.32.0
+onnx==1.23.2
+numpy==2.5.5
+opencv-python-headless==5.1.0.95
+pillow==13.0.0
+pydantic==2.14.3
+tomli-w==1.2.0
+PyYAML==6.0.3

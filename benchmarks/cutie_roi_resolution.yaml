@@ -1,0 +1,19 @@
+# Fixed recorded-clip geometry only. This file is NOT an application default.
+profile_config: cutie_sequences.yaml
+base_workspace: {x: 0, y: 96, width: 360, height: 368}
+configurations:
+  B_native: {roi: {enabled: true, x: 0, y: 48, width: 360, height: 464}, max_internal_size: -1}
+  B_352: {roi: {enabled: true, x: 0, y: 48, width: 360, height: 464}, max_internal_size: 352}
+  B_336: {roi: {enabled: true, x: 0, y: 48, width: 360, height: 464}, max_internal_size: 336}
+  B_320: {roi: {enabled: true, x: 0, y: 48, width: 360, height: 464}, max_internal_size: 320}
+  B_304: {roi: {enabled: true, x: 0, y: 48, width: 360, height: 464}, max_internal_size: 304}
+  B_288: {roi: {enabled: true, x: 0, y: 48, width: 360, height: 464}, max_internal_size: 288}
+  C_native: {roi: {enabled: true, x: 0, y: 80, width: 360, height: 400}, max_internal_size: -1}
+correction:
+  frame_index: 820
+  mask: ../results/real_videos/lunch_IMG_2807/optimization_review/broccoli_full_f820.png
+  cached_predictions: ../results/cutie_comparison/cutie_small/difficult
+reference:
+  primary: ../results/cutie_roi/profile/B_10/primary/model-only/rep_01/masks.npz
+  difficult: ../results/cutie_roi/profile/B_10/difficult/model-only/rep_01/masks.npz
+native_runtime_reference: ../results/cutie_comparison/cutie_small/primary/summary.json

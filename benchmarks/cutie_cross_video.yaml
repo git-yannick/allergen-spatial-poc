@@ -1,0 +1,105 @@
+# Held-out setup only. Prompts are in the aspect-preserving 960-long-edge frame.
+# No settings may be selected from tracking outcomes.
+accepted_profile: cutie_sequences.yaml
+accepted_runtime: ../results/cutie_roi_resolution/final/B_288/primary/full-pipeline/rep_01/measurement.json
+max_internal_size: 288
+roi_margin_fraction: 0.10
+warmup_frames: 20
+videos:
+  IMG_3032:
+    objects: 3
+    base_workspace_xywh: [96, 0, 448, 360]
+    easy_frames: [0, 59]
+    manipulation_frames: [69, 276]
+    visibility_notes: Plate rim is clipped at image top/bottom; relocated broccoli reaches the lower source-frame edge. The three food categories remain represented.
+    components:
+      - label: rice
+        prompts:
+          - box: [478, 107, 714, 347]
+            positive: [[590, 220], [548, 295], [652, 150]]
+            negative: [[450, 250], [650, 380]]
+      - label: tofu
+        prompts:
+          - box: [270, 250, 679, 497]
+            positive: [[335, 370], [440, 302], [512, 402], [576, 444], [619, 365], [396, 447]]
+            negative: [[566, 280], [300, 294], [689, 428]]
+      - label: broccoli
+        prompts:
+          - box: [200, 58, 512, 362]
+            positive: [[261, 249], [335, 260], [376, 158], [436, 142], [287, 340], [236, 190]]
+            negative: [[456, 300], [547, 178]]
+  IMG_3013:
+    objects: 5
+    base_workspace_xywh: [0, 128, 360, 448]
+    easy_frames: [0, 119]
+    manipulation_frames: [182, 495]
+    visibility_notes: Rice/plate occasionally touches the source right edge; spoon and hand occlude and redistribute food. No complete semantic category visibly exits during the sampled overview.
+    components:
+      - label: rice
+        prompts:
+          - box: [291, 395, 540, 626]
+            positive: [[400, 490], [466, 558], [346, 555]]
+            negative: [[278, 450], [411, 663]]
+      - label: green vegetables
+        prompts:
+          - box: [131, 241, 369, 457]
+            positive: [[207, 310], [278, 288], [280, 375], [328, 359]]
+            negative: [[124, 386], [386, 351]]
+      - label: soybeans
+        semantic_note: User-supplied name for the pale sprouts at the upper right; researcher to confirm.
+        prompts:
+          - box: [357, 265, 498, 418]
+            positive: [[395, 344], [439, 388], [381, 291], [407, 394]]
+            negative: [[330, 350], [438, 465]]
+      - label: tofu
+        display_name: tofu with sauce
+        prompts:
+          - box: [35, 329, 245, 635]
+            positive: [[119, 371], [158, 434], [80, 470], [201, 482], [164, 576], [99, 577]]
+            negative: [[254, 371], [337, 580], [265, 643], [288, 500]]
+      - label: sliced chicken
+        prompts:
+          - box: [126, 535, 441, 741]
+            positive: [[238, 636], [333, 646], [199, 680], [389, 658], [286, 714], [160, 668], [303, 573]]
+            negative: [[398, 529], [264, 505], [470, 704]]
+  IMG_2862:
+    objects: 6
+    base_workspace_xywh: [0, 0, 360, 640]
+    easy_frames: [0, 119]
+    manipulation_frames: [150, 715]
+    visibility_notes: Chopsticks/hands manipulate several foods. Late camera zoom clips multiple foods and temporarily removes tofu/fried chicken from view. The full tracking canvas is needed for movement coverage.
+    components:
+      - label: tofu
+        prompts:
+          - box: [25, 452, 216, 677]
+            positive: [[85, 515], [141, 575], [129, 616], [174, 555], [77, 576]]
+            negative: [[110, 430], [232, 531], [248, 650]]
+      - label: rice
+        prompts:
+          - box: [171, 380, 402, 616]
+            positive: [[290, 486], [252, 414], [329, 554], [205, 534]]
+            negative: [[143, 476], [422, 510]]
+      - label: fried chicken
+        prompts:
+          - box: [34, 328, 226, 479]
+            positive: [[113, 410], [84, 357], [165, 398], [139, 447]]
+            negative: [[272, 456], [83, 498], [193, 318]]
+      - label: green vegetables
+        semantic_note: One semantic ID includes the top broccoli and the bottom leafy vegetables; researcher to confirm.
+        prompts:
+          - box: [73, 214, 354, 396]
+            positive: [[217, 290], [142, 312], [282, 261], [236, 348]]
+            negative: [[134, 378], [337, 337]]
+          - box: [174, 593, 400, 697]
+            positive: [[255, 647], [337, 649], [211, 659]]
+            negative: [[290, 573], [431, 604]]
+      - label: kimchi
+        prompts:
+          - box: [357, 436, 529, 622]
+            positive: [[466, 522], [403, 565], [440, 592], [495, 497]]
+            negative: [[335, 515], [438, 405]]
+      - label: sliced chicken
+        prompts:
+          - box: [248, 256, 526, 484]
+            positive: [[392, 315], [440, 370], [352, 386], [486, 420], [395, 433], [456, 304]]
+            negative: [[271, 292], [316, 464], [477, 524]]

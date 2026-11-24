@@ -1,0 +1,9 @@
+# All paths resolve relative to this manifest. No application default is changed.
+profile_config: cutie_sequences.yaml
+correction:
+  frame_index: 820
+  mask: ../results/real_videos/lunch_IMG_2807/optimization_review/broccoli_full_f820.png
+  cached_predictions: ../results/cutie_comparison/cutie_small/difficult
+reference:
+  primary: ../results/cutie_comparison/cutie_small/primary
+  difficult: ../results/cutie_comparison/cutie_small/difficult
