@@ -1,0 +1,30 @@
+# Generic UVC source. All coordinates refer to the full, aspect-preserving view.
+camera:
+  source: webcam
+  index: 0
+  width: 1920
+  height: 1080
+  fps: 30
+  max_dimension: 640
+  startup_timeout: 8
+  frame_timeout: 2
+  failure_limit: 10
+  # Optional; unsupported properties are reported and never fatal.
+  # autofocus: false
+  # exposure: -5
+  # auto_white_balance: false
+  # white_balance: 4500
+cutie:
+  source: ../.cache/cutie_eval/source
+  dependencies: ../.cache/cutie_eval/deps
+  checkpoint: ../.cache/cutie_eval/weights/cutie-small-mega.pth
+  source_commit: ec5cdd4cf16f75c73ad785a2f96fb97dbad4125a
+  checkpoint_sha256: f8b52a9c68e7d84f26d52eb771613ad36f7c6ac46a193e093e12ca39f27dd48f
+max_internal_size: 288
+stale_seconds: 1.0
+record_camera: false
+# null = full view until researcher defines the setup workspace.
+# workspace_xywh: [0, 96, 360, 368]  # Example ONLY for a 360x640 portrait view.
+workspace_xywh: null
+# Alternatively supply an already reviewed final ROI: {enabled: true, x: ..., y: ..., width: ..., height: ...}
+roi: null

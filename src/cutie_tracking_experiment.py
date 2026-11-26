@@ -1,4 +1,4 @@
-"""Isolated official Cutie-small evaluation; never selected by the study app."""
+"""Official Cutie-small inference shared by evaluation and the opt-in live adapter."""
 from collections import Counter
 from contextlib import contextmanager
 import gc
@@ -25,6 +25,10 @@ def full_mask_channels(components):
 
 class CutieSmallTracker:
     backend = 'cutie_small'
+
+    def _mask_channels(self, components):
+        # Adapter hook only. Existing four-object benchmarks retain this helper.
+        return full_mask_channels(components)
 
     def __init__(self, config, source, device):
         self.settings = config['tracking']['cutie_experiment']
@@ -110,14 +114,14 @@ class CutieSmallTracker:
         self.processor = InferenceCore(self.model, cfg=cfg)
         torch.mps.synchronize()
         self.timings['model_initialization_seconds'] = active_time()-started
-        self.templates, channels = full_mask_channels(components)
+        self.templates, channels = self._mask_channels(components)
         self.id_map = {c.component_id: i+1 for i, c in enumerate(self.templates)}
         self.initial_overlap_pixels = int((channels.sum(axis=0) > 1).sum())
         started = active_time()
         self._forward(frame, channels)
         self.timings['state_initialization_seconds'] = active_time()-started
 
-    def _forward(self, frame, channels=None):
+    def _forward(self, frame, channels=None, *, force_permanent=False):
         torch = self.torch
         if frame.index != self.step_count:
             raise ValueError('Cutie frames must be consecutive; no frame skipping')
@@ -130,6 +134,8 @@ class CutieSmallTracker:
             if self.roi is not None: channels = self.roi.mask_to_local(channels)
             mask = torch.from_numpy(channels).to('mps')
             options = dict(mask=mask, objects=list(self.id_map.values()), idx_mask=False)
+            if force_permanent:
+                options['force_permanent'] = True
         correction = self.settings.get('correction')
         if correction and frame.index+self.source.frame_offset == correction['frame_index']:
             from .benchmarking.real_video import DiskTrackingFrames

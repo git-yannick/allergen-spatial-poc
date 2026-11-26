@@ -15,14 +15,8 @@ from src.benchmarking.metrics import semantic_union
 from src.benchmarking.visualization import save_predictions, overlay
 from src.models import FoodComponent
 from src.sam2_tracking import query_chunked_attention
+from src.tracking_roi import b10_roi
 from .inspect_cutie_cross_video import fit
-
-
-def b10_roi(workspace,shape):
-    x,y,w,h=workspace;fh,fw=shape
-    left=max(0,math.floor(x-.1*w));right=min(fw,math.ceil(x+w+.1*w))
-    top=max(0,16*math.floor((y-.1*h)/16));bottom=min(fh,16*math.ceil((y+h+.1*h)/16))
-    return dict(enabled=True,x=left,y=top,width=right-left,height=bottom-top)
 
 
 def prepare(manifest_path,root):

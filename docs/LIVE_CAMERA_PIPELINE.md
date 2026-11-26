@@ -1,0 +1,150 @@
+# Live camera pipeline
+
+`webcam` mode connects a generic OpenCV/UVC camera to the existing study session, sampling controller and sensor simulator. `dry-run` and `live` (recorded video with its existing SAM2 runtime) retain their behavior. The participant keeps the established Condition A/B presentation. No food recognizer or intermediate-frame segmenter is added.
+
+## Commands
+
+Run from the repository root with the existing environment and cached [CUTIE setup](CUTIE_TRACKING_COMPARISON.md):
+
+```bash
+# Discovery and capture diagnostics; no ML.
+.venv/bin/python -m tools.camera_test
+.venv/bin/python -m tools.camera_test --camera-index 0 --display
+
+# Actual study application; separate researcher/participant links are printed.
+PYTORCH_ENABLE_MPS_FALLBACK=0 .venv/bin/python -m tools.run_experiment \
+  --config configs/study_pilot.yaml --participant P001 --mode webcam \
+  --camera-config configs/live_camera.yaml --camera-index 0
+
+# Standalone development preview, using the same camera runtime.
+PYTORCH_ENABLE_MPS_FALLBACK=0 .venv/bin/python -m tools.live_camera_test \
+  --camera-index 0 --tracker cutie
+```
+
+The browser setup form also offers `webcam`. Without an override it uses `configs/live_camera.yaml`. A study scenario may set `camera_config` relative to the study YAML. CLI camera overrides are saved for new sessions; resume uses the saved session configuration. Grant macOS Camera access to the launching application if prompted.
+
+For an unattended **software-only** check, synthetic rectangles are explicitly named `test_region_1` through `test_region_4`. They are not reviewed meal masks or a quality evaluation:
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=0 HF_HUB_OFFLINE=1 .venv/bin/python -m tools.live_camera_test \
+  --camera-index 0 --tracker cutie --headless --fixture-masks --duration 12 \
+  --exercise-sampling --exercise-correction --record-camera
+```
+
+The development window supports F / TAB / C / B / ENTER / A for setup, E for correction, SPACE / ENTER / Y for sampling, and Q to exit. `--labels rice broccoli tofu 'fried chicken'` supplies semantic names. ENTER commits a polygon during review and captures AFTER during tracking.
+
+## Architecture and frame sources
+
+`FileVideoSource` / `TrackingSource` retain recorded-video seeking. `CameraSource` is non-seekable and provides `start`, `latest`, `buffer.wait_after`, `metadata`, `reopen`, and `close`. It exposes nominal FPS, actual native/view dimensions and capture timestamps; it has no artificial frame count. `create_runtime` selects the adapter without changing experiment/session logic.
+
+```mermaid
+flowchart LR
+  Capture[OpenCV capture thread] --> Latest[One latest immutable RGB slot]
+  Latest --> Preview[Independent preview thread]
+  Preview --> Browser[Authenticated JPEG requests]
+  Latest --> Worker[Single CUTIE worker]
+  Worker --> Masks[Latest completed mask state]
+  Masks --> Preview
+  Latest --> Sampling[Existing BEFORE / AFTER controller]
+  Masks --> Sampling
+```
+
+The capture thread exclusively opens, reads and releases `VideoCapture`. The tracking thread exclusively owns CUTIE, including initialization, correction and cleanup. The preview thread produces JPEGs at up to 30 FPS. HTTP handlers serve cached images. Neither inference nor sampling analysis holds the HTTP/image lock. Browser image refresh runs separately from study-state polling, and camera-only updates do not rebuild the participant page.
+
+There is one camera slot, one latest tracking result and at most one explicit setup/correction command. Camera inference candidates are never queued. After frame 100, the worker selects the newest available frame, for example 107, and discards intermediate candidates. CUTIE receives consecutive **model step ordinals**; camera IDs and capture times remain attached separately. The memory-update cadence retains its original meaning in model steps.
+
+## Frozen CUTIE candidate
+
+- Official CUTIE-small-mega, source `ec5cdd4cf16f75c73ad785a2f96fb97dbad4125a` and the pinned checkpoint hash in `configs/live_camera.yaml`.
+- One multi-object `InferenceCore`, MPS mixed float16/float32 with the existing precision scopes, fixed ROI, `max_internal_size=288`.
+- Accepted memory: `mem_every=5`, stagger 5, long-term enabled, max/min frames 10/5, 128 prototypes, 10,000 tokens plus 2,000 buffer, top-k 30. No tuning.
+- Launch with `PYTORCH_ENABLE_MPS_FALLBACK=0`. Changed upstream source/checkpoint or another fallback setting is rejected.
+
+The existing inference implementation is reused. Small adapter hooks permit a reviewed channel count and the official full-mask `force_permanent=True` commit. The original four-object benchmark helper/default behavior remains intact. The shared adapter retains its existing MPS completion and CPU-mask conversion; no new synchronization is added to the application. Preview never calls Torch.
+
+## Researcher setup and permanent corrections
+
+1. Prepare the trial, open the camera and position the meal. The participant sees the existing waiting screen until Begin trial.
+2. Click **F · Freeze setup / correction**. Researcher editing uses an exact frozen RGB frame while capture continues.
+3. Optionally click **Define fixed workspace**, then its top-left and bottom-right corners, or use a configured workspace/final ROI.
+4. TAB selects a scenario food. C replaces its mask, B appends a disconnected region. Click polygon vertices and ENTER to commit; X cancels a polygon. Every initial food needs a nonempty mask.
+5. A / Accept masks initializes CUTIE asynchronously. Wait for `TRACKING`, then Begin trial.
+
+No detector or segmenter runs during setup. Optional saved masks use the existing `index.json` format plus `initial_frame.png` **inside the mask directory**. The RGB must exactly match the frozen full-view image, with matching semantic IDs, labels and geometry. Old masks cannot silently initialize a different live meal. The researcher still accepts loaded masks. The frozen image can also be manually annotated externally before loading.
+
+E / Freeze during tracking requests a correction. An in-flight step finishes before its completed RGB/mask pair freezes; this wait is asynchronous and does not rewind camera IDs. C/B and A commit the complete known-ID stack with `force_permanent=True`, retaining first-frame permanent memory. An unchanged lost object's channel may remain empty during a correction. IDs, labels, ROI and memory settings remain fixed. Live corrections use polygons; point prompts requiring another segmenter are not added.
+
+## Camera configuration and fixed ROI
+
+`configs/live_camera.yaml` requests 1920×1080 at 30 FPS, camera index 0, and an aspect-preserving full view with a 640-pixel longest edge, matching the existing `TrackingSource` convention. Requested and actual native dimensions/FPS are logged separately. Optional `autofocus`, `exposure`, `auto_white_balance`, and `white_balance` use OpenCV properties. Unsupported controls are nonfatal; `set()` success and reported values do not prove hardware applied them.
+
+All masks, clicks, sample locations, history markers and evidence images use **full tracking-view pixels**, before ROI cropping. The native capture can be larger. `workspace_xywh` applies the exact existing B_10 policy: add 10% per side, clip to the image, and expand vertical edges to stride 16. The implementation is shared in `src/tracking_roi.py`; held-out validation now imports it. The original `[0,96,360,368]` workspace still yields `[0,48,360,464]` in a 360×640 view; it is not a default for landscape webcams.
+
+Alternatively configure an already reviewed `roi: {enabled: true, x: ..., y: ..., width: ..., height: ...}`. Without either setting, the full view is the initial workspace. Coordinates are integer xywh with half-open bounds. All initial masks must fit. `FixedTrackingROI` handles cropping and exact mask/point translation; official CUTIE restores its internal resize before masks return to the full canvas. ROI locks after first acceptance for the entire trial. The resolved trial config and reviews store its coordinates. Prepare a new trial to change it; no dynamic ROI is implemented.
+
+## Sampling, timestamps and freshness
+
+SPACE / BEFORE and ENTER / AFTER use the existing `TrackedSamplingController`, detector, researcher confirmation, sensor simulator and sample schema. Each endpoint selects the latest completed result **before** reading the latest camera frame, so masks never come from the future relative to that RGB. The immutable endpoint RGB, mask snapshots, mask-source RGB and both source IDs/timestamps are stored.
+
+Freshness uses the mask source's capture age. `stale_seconds` defaults to 1.0. `TRACKING FRESH` / `TRACKING STALE`, source age and latency appear only in researcher diagnostics. A stale endpoint produces a warning and existing `comparison_metadata` warning, without automatic cancellation. Wait for a fresh result before capturing if needed. Later predictions never replace a captured endpoint's evidence. To replace an already captured endpoint, cancel the unconfirmed sample and start again.
+
+Researcher manual association uses the frozen AFTER view while participant preview stays live. Consecutive available camera observations feed the existing bounded persistence window. When IDs skip, the original controller clears that window; no intermediate observations or predictions are invented. Analysis can therefore report its existing single-AFTER-endpoint scope. Confirmation, rejection, one simulated sensor draw, A/B history, decision and confidence behavior are unchanged.
+
+The [participant presentation](PARTICIPANT_UI.md) shows no spatial area in A, while B shows the RGB feed with neutral unlabeled tracked regions and confirmed spatial sample markers. Internal capture, tracking and spatial logging remain active in both. Semantic labels, ROI and technical diagnostics remain researcher-only. Researcher diagnostics include camera connection/FPS, tracking FPS, source age, latency, ROI, components, selected food, sampling state, ambiguity, errors and recording status.
+
+Camera IDs increase across reopen. `Frame.timestamp` is elapsed monotonic capture time rather than index / nominal FPS. Packets also carry monotonic and Unix wall capture timestamps. OpenCV supplies read-completion time, not hardware exposure time. Every tracking result records source ID/time, operation, inference start/end and publication times. Latency is publication minus source capture; age is current time minus source capture.
+
+## Logs and optional recording
+
+Existing trial/sample/CSV schemas and exports remain intact. Existing timestamp/coordinate description fields explain live semantics. Additional files under `results/study/<participant>/<session>/trials/trial_###/live_camera/` are:
+
+```text
+config.json                         # resolved trial setup including fixed ROI
+metadata.json                       # camera controls, capture/tracking FPS and latency summaries
+tracker.json                        # actual config, MPS devices, memory/correction metadata
+tracking_timing.csv                 # scalar row per result, no raw video
+setup/initial_frame.png
+setup/review.json                   # frame identity, ROI, labels, accepted mask hashes
+correction_###/initial_frame.png
+correction_###/review.json
+samples/sample_###_before.json      # selected camera frame and associated mask source
+samples/sample_###_after.json
+samples/sample_###_*_tracking_rgb.png
+```
+
+Original `sampling/sample_###/` and `masks/` evidence paths remain. Diagnostics save three frames and a JSON report to `results/camera_test/camera_<index>/`. Standalone checks save `results/live_camera_test/trial_###/live_camera_test.json`. Generated data remains ignored by Git.
+
+Raw recording defaults to **false**. Enable `record_camera: true` or study CLI `--record-camera`; `--no-record-camera` overrides it. A separate writer incrementally writes `live_camera/recording/camera_raw.mp4` with `mp4v` and `camera_timestamps.csv`. It records the raw full tracking view, not native-resolution RGB. No video accumulates in RAM. Slow disk drops recording frames without blocking capture/ML; errors appear in diagnostics. MP4 uses nominal constant FPS; the CSV preserves real capture timing and gaps.
+
+## Failures and limits
+
+Temporary failed reads retry. Repeated failure or an old camera frame disables new endpoint captures and gives a clear researcher error, preserving samples and in-progress BEFORE evidence. **Reopen camera** explicitly closes/reopens with source IDs/timeline retained. Verify pose/ROI, then P resumes or E corrects. Geometry changes require a new trial. Reopen never silently resets permanent memory. Resuming an interrupted study retains the original retry-in-a-new-trial behavior.
+
+A driver stuck inside native `read()` can require restarting the process. Bounded shutdown reports this rather than releasing a capture concurrently from another thread. No complex hot-plug system is included.
+
+Overlays may lag by a tracking step; rapid manipulation can reduce quality. Preview FPS measures encoded frame production, not browser paint rate. Software tests establish neither final mounted-camera perspective/quality nor hardware exposure latency or 30-FPS segmentation.
+
+## Validation
+
+```bash
+.venv/bin/python -m pytest -q
+```
+
+Mock-based tests cover camera lifecycle/failures, unsupported controls, latest buffering, skipped candidates, timestamps, worker shutdown, exact ROI mapping, stale endpoint warnings, full-coordinate sampling/sensor flow, fixed ROI, nonblocking correction freeze, independent preview, participant separation and a slow recording writer. Existing dry-run and recorded-video tests remain.
+
+Final suite: **213 tests passed**. Six deterministic frames (24 component masks) from the accepted B_288 primary sequence were also compared pixel-for-pixel against existing cached predictions: all masks and the upstream runtime configuration matched exactly. The result is saved in `results/live_camera_validation/mask_equivalence.json`; no other model was run.
+
+The built-in FaceTime HD camera was identified with macOS system diagnostics. Sustained capture ran through AVFoundation at approximately 30 FPS, with actual 1280×720 capture and a 640×360 view despite the 1920×1080 request. A standalone 12-second active test passed sampling, permanent correction, recording and clean shutdown (28.58 preview FPS, 4.51 tracking FPS). An early run hit a temporary camera stall; failures preserved data and closed cleanly, and subsequent sustained runs completed without dropped reads.
+
+The actual study path was also tested over authenticated local HTTP and isolated headless Chrome. Both researcher and participant pages rendered; participant content excluded semantic/debug data. A fixture trial completed BEFORE/AFTER, confirmation, a permanent correction, decision, confidence and CSV export. The final run produced 24.85 preview FPS independently of 3.91 effective tracking FPS. Propagation source-to-result latency averaged 271 ms, p95 448 ms; camera IDs stayed monotonic through correction. There were no camera read failures, preview errors or shutdown failures. These are software-fixture measurements, not meal-quality results or a replacement performance benchmark. Detailed artifacts are in `results/live_camera_study/CAMERA_SOFTWARE_TEST/session_646f7e828fe6/`.
+
+The optional MP4 decoded all 409 frames through macOS AVFoundation, matching 409 timestamp rows. Runtime metadata verified MPS parameters/outputs, a 512×288 internal tensor, all four known IDs and permanent tokens increasing from 576 to 1152 after correction while retaining initial memory.
+
+## Mounted external-camera validation
+
+1. Discover/select the UVC index and check actual dimensions/FPS, permissions and supported controls.
+2. Mount the camera and check meal perspective, lighting, focus, exposure and stable framing.
+3. Freeze/review all real semantic masks and the movement workspace/B_10 ROI; confirm movement stays inside it.
+4. Check smooth preview, mask quality, latency and stale warnings during manipulation.
+5. Exercise real BEFORE/AFTER association, permanent correction, simulated results and both existing A/B presentations; review full-view evidence coordinates.
+6. Check disconnect/reopen, clean shutdown and an optional MP4/timestamp CSV before study collection.

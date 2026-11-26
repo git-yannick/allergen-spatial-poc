@@ -8,14 +8,14 @@ Both conditions record the same spatial SampleEvent information and use the same
 
 | | A: results only | B: results plus spatial history |
 | --- | --- | --- |
-| Meal image, target allergen | Yes | Yes |
+| Title and target allergen | Yes | Same |
+| Live meal image and neutral tracked region masks | Hidden | Shown |
 | Latest result, chronological sample number/result history | Yes | Same |
 | Local numbered result markers | Hidden | Shown |
-| Captured-location history thumbnails | Hidden | Shown when a confirmed position exists |
-| Component names, masks, coordinates, change scores, researcher warnings | Hidden | Hidden |
+| Component names, ROI/IDs, numeric coordinates, change scores, researcher warnings | Hidden | Hidden |
 | Ground truth, correctness, confidence calibration feedback, next result | Hidden | Hidden |
 
-Negative uses a circle, Positive a triangle, Invalid an X; chronological results also have text. Markers stay local. There are no coverage maps, whole-component safety colors, sampled percentages or sampling/stopping recommendations. A Negative reading is labeled Negative. The participant may finish with zero samples or keep sampling beyond the configured result sequence.
+The shared [participant UI](PARTICIPANT_UI.md) uses green/red/yellow result accents with icons and text. B adds visible spatial context: live meal video, neutral blue-gray food-region masks and confirmed numbered sample markers; both conditions have the same sensor history without thumbnails. A shows no image or spatial area while its internal tracking/logging continue unchanged. There are no coverage maps, whole-component safety colors, sampled percentages or sampling/stopping recommendations. A negative latest result reads No Allergen Detected, while its history label remains Negative. The participant may finish with zero samples or keep sampling beyond the configured result sequence.
 
 ## Start an interactive pilot
 
@@ -43,16 +43,16 @@ Use `--port 8766` for a different local port, `--no-browser` to open the printed
 
 1. The participant waits while the researcher prepares the trial.
 2. Researcher selects **Begin trial**. Study timing starts here, after preparation/inference.
-3. Participant sees the meal, target allergen, result history and **Start sample** / **Finish sampling** controls.
-4. **Start sample** (or researcher SPACE) freezes BEFORE. Sampling remains in progress until the researcher captures a clean AFTER and accepts or cancels. The participant sees a neutral progress state rather than vision uncertainty mechanics.
-5. ENTER captures AFTER. Researcher confirms/corrects; one simulated result is drawn by the existing sampler. History updates. In B only, confirmed locations appear as local markers and captured-location thumbnails.
-6. Participant selects **Finish sampling** when they choose. A pending sample must first be confirmed or cancelled. There is no suggested sample count or stopping threshold.
+3. Participant sees the target allergen, latest result, chronological history and **Take Sample** / **Finish Trial** controls. B additionally shows live meal video, neutral tracked masks and confirmed spatial history; A has a compact sensor-only layout.
+4. **Take Sample** (or researcher SPACE) freezes BEFORE. The participant button changes to **Finish Sample**, which invokes the existing AFTER action, also available through researcher ENTER.
+5. After AFTER capture the participant sees neutral **Processing...** while the researcher confirms/corrects. The existing sampler draws one simulated result only on confirmation. History updates; B alone adds local final-position markers to the meal image.
+6. Participant selects **Finish Trial** when they choose. A pending sample must first be confirmed or cancelled. There is no suggested sample count or stopping threshold.
 7. Participant answers **Would you eat this meal?** with **Eat** or **Do not eat**.
 8. Participant enters an explicit confidence from **0–100%**, then submits. The input has no preselected confidence.
 9. The suite writes and reads back the completed trial checkpoint, then shows **Trial complete. Please wait.** No correctness feedback appears.
 10. Researcher advances with **Next / retry cancelled trial**. After all configured trials the session is complete; the final neutral completion screen remains visible.
 
-Participant wording is centralized in `src/experiment.py:WORDING` and can be overridden with a `wording` mapping in the study YAML. UI state transitions are `PREPARING → SAMPLING → DECISION → CONFIDENCE → COMPLETE`. Cancellation is a separate terminal attempt; retry uses a new trial directory at the same configured order index.
+Shared wording starts in `src/experiment.py:WORDING`, with participant-only control/result copy in `src/experiment_ui.html`; study YAML can override wording. The current participant layout and controls are documented in [PARTICIPANT_UI.md](PARTICIPANT_UI.md). UI state transitions are `PREPARING → SAMPLING → DECISION → CONFIDENCE → COMPLETE`. Cancellation is a separate terminal attempt; retry uses a new trial directory at the same configured order index.
 
 ## Researcher controls
 
@@ -105,7 +105,7 @@ Paths in YAML resolve relative to that YAML. Each trial creates a fresh existing
 
 ## Dry-run mode
 
-Dry-run uses synthetic meal RGB/masks and configured positions with the real `TrackedSamplingController`, detector, SampleEvent, sensor and logger. Controlled internal appearance changes exercise analysis; the participant's background stays the same static meal, preventing synthetic change patches from becoming extra spatial cues in A. B adds the intended markers to that same background. A custom static image can be supplied with `image`, `dry_run_boxes` (`[x0,y0,x1,y1]`, one per component) and `dry_run_positions`. These fixtures are not model predictions. Positions cycle to support additional samples.
+Dry-run uses synthetic meal RGB/masks and configured positions with the real `TrackedSamplingController`, detector, SampleEvent, sensor and logger. Controlled internal appearance changes exercise analysis. A displays no image while retaining the same internal frames/masks and spatial assignments. B displays the static meal fixture with neutral masks and confirmed sample markers; synthetic change patches do not become unintended visual cues. A custom static image can be supplied with `image`, `dry_run_boxes` (`[x0,y0,x1,y1]`, one per component) and `dry_run_positions`. These fixtures are not model predictions. Positions cycle to support additional samples.
 
 For a complete scripted session without browser, camera or ML:
 
@@ -125,9 +125,9 @@ It completes three scripted samples per configured trial, submits a decision and
 
 This connects to the existing SAM video pipeline using each scenario's `tracking_config`, reviewed `initial_masks`, shared TrialLogger and existing researcher application. Press A to accept initialization, then Begin trial. P advances the configured recording; SPACE freezes BEFORE while tracking continues, ENTER captures a later clean AFTER, and Y accepts. Saved masks avoid initial segmentation when available. Without `initial_masks`, the existing initial segmentation/review behavior is used. No AFTER segmentation or new ML model is added.
 
-“Live” here means the existing tracked-video runtime. The repository's SAM source currently reads files/image sequences; direct webcam capture and real-time guarantees are not implemented. The lunch video/checkpoint/reviewed masks are local artifacts excluded from Git. A finite recording must have a later frame available for an AFTER capture. Slow MPS inference is unchanged.
+“Live” here means the existing tracked-video runtime. Generic camera capture is available separately through `--mode webcam`, documented in [LIVE_CAMERA_PIPELINE.md](LIVE_CAMERA_PIPELINE.md). The lunch video/checkpoint/reviewed masks are local artifacts excluded from Git. A finite recording must have a later frame available for an AFTER capture. Slow MPS inference is unchanged.
 
-B's current-view markers use existing stable IDs and bbox-relative coordinates, only while the projected pixel remains in a non-uncertain tracked mask. This is a visualization approximation, not new tracking. Lost/unreliable locations are omitted from the current view. Captured AFTER thumbnails retain original location evidence. Unassigned samples remain in chronological history without a fabricated marker. Removed-pixel markers outside the AFTER bbox are shown on their captured frame/thumbnail rather than projected onto later food.
+B's participant markers use only finalized, researcher-confirmed SampleEvent coordinates and original sample IDs. They remain at their stored full-frame points, independent of subsequent tracking/bbox changes. Unassigned samples remain in chronological history without a fabricated marker. Historical evidence endpoints are retained for compatibility, but the participant page displays no thumbnails. A is sensor-only; B adds the live image, neutral tracked regions and confirmed spatial history. Internal processing and logging remain the same.
 
 ## Logging, restart and export
 
@@ -171,4 +171,4 @@ Completed trials remain complete. An unfinished attempt is preserved and marked 
 
 Automated tests exercise session creation, paired visibility/result equality, sampled locations, stopping, confidence/calibration fields, cancellation, persistence/reopening, CSV export, HTTP access separation, a model-free complete A/B session and the live adapter with an injected fake tracker. Existing vision tests remain unchanged. The browser participant and researcher pages are also checked with isolated headless Chrome on synthetic data.
 
-Dry-run validates software/protocol flow, not real-food sample-location accuracy. The example scenarios/wording/order need the researcher's protocol decisions before participant data collection. Physical camera operation and faster live vision are outside this implementation. Existing tracking/alignment/occlusion limitations remain; researcher inspection/correction is required. Current-view bbox anchoring does not solve deformation or food splitting. Restart preserves data and retries unfinished attempts rather than reconstructing video tracker memory. Keep researcher-only pages/logs off the participant display.
+Dry-run validates software/protocol flow, not real-food sample-location accuracy. The example scenarios/wording/order need the researcher's protocol decisions before participant data collection. The recorded-video adapter remains unchanged. The optional [webcam/CUTIE runtime](LIVE_CAMERA_PIPELINE.md) adds generic live capture and independent preview; its mounted external-camera validation remains pending. Existing tracking/alignment/occlusion limitations remain; researcher inspection/correction is required. Stored historical points are not moved through later food deformation or camera motion, and coincident points can overlap. Restart preserves data and retries unfinished attempts rather than reconstructing video tracker memory. Keep researcher-only pages/logs off the participant display.

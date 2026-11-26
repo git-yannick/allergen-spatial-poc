@@ -67,7 +67,7 @@ def load_study(path):
             raise ValueError('sensor_sequence must be a list of NEGATIVE/POSITIVE/INVALID')
         if scenario.get('exhausted_result', 'INVALID') not in RESULTS: raise ValueError('Invalid exhausted_result')
         if scenario.get('sensor_mode', 'predefined') not in {'predefined', 'random'}: raise ValueError('Invalid sensor_mode')
-        for name in ('tracking_config', 'initial_masks', 'image'):
+        for name in ('tracking_config', 'initial_masks', 'image', 'camera_config'):
             if scenario.get(name): scenario[name] = str((path.parent/scenario[name]).resolve())
         for point in scenario.get('dry_run_positions', []):
             if not isinstance(point, list) or len(point)!=2 or any(type(v) is not int or v<0 for v in point):
@@ -152,7 +152,7 @@ class StudySession:
     def __init__(self, config, participant_id, mode='dry-run', output=None, session_id=None,
                  order=None, notes='', runtime_factory=None, clock=time.monotonic):
         from .experiment_runtime import create_runtime
-        if mode not in {'dry-run', 'live'}: raise ValueError('mode must be dry-run or live')
+        if mode not in {'dry-run', 'live', 'webcam'}: raise ValueError('mode must be dry-run, live (recorded video), or webcam')
         participant_id = identifier(participant_id, 'participant_id')
         session_id = identifier(session_id or f'session_{uuid.uuid4().hex[:12]}', 'session_id')
         order = deepcopy(order or config.get('participant_orders', {}).get(participant_id, config['order']))

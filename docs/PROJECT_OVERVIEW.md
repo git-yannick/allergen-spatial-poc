@@ -2,7 +2,9 @@
 
 This is an offline HCI research prototype for repeated food-allergen sampling. Computer vision supplies visible food regions, semantic labels, and spatial context. Explicit researcher actions create samples; a separate simulator supplies molecular-sensor results. RGB does not determine allergen content or food safety.
 
-This is the authoritative architecture overview for the inspected repository. Audit date: 2026-11-15. It describes implemented call paths, with the current research direction distinguished from older defaults. The audit used source inspection, import/reference searches, existing small reports, and AST parsing only. No models, videos, datasets, or runtime tests were run. See [CLEANUP_PLAN.md](CLEANUP_PLAN.md) for classification details and proposed maintenance work.
+This is the authoritative architecture overview for the inspected repository. Audit date: 2026-11-15. It describes implemented call paths, with the current research direction distinguished from older defaults. The audit used source inspection, import/reference searches, existing small reports, and AST parsing only. No models, videos, datasets, or runtime tests were run during that audit. See [CLEANUP_PLAN.md](CLEANUP_PLAN.md) for classification details and proposed maintenance work.
+
+Live-camera update, 2026-11-24: the study application now has an optional `webcam` runtime with generic OpenCV capture, independent preview and the frozen CUTIE MPS candidate. Its built-in-camera software validation and setup instructions are in [LIVE_CAMERA_PIPELINE.md](LIVE_CAMERA_PIPELINE.md). The recorded-video and dry-run paths remain available.
 
 # Current technical goal
 
@@ -179,7 +181,7 @@ Headless review is also supported: `--prepare-review --proposals <dir>` writes `
 - **Temporal evaluation:** deterministic static/pan/zoom/rotation/occlusion variants exercise optical flow. All frames are tracked, selected frames scored. Optional rendering persists full masks, with verified optical-flow replay available for old sparse caches. This is synthetic stress testing, not actual manipulation or SAM accuracy validation.
 - **BenchSeg:** a local binary-foreground sequence adapter exists. The guide records access/format limits; fixture tests are not a completed real-dataset evaluation.
 - **Logging:** interactive `TrialLogger` writes atomic JSON/CSV snapshots, JSONL events, source frames, reviewed masks, MealStates, and timeline caches. Headless validation uses its own summary/CSV/frame-store records. There is no persisted official SAM inference-state resume.
-- **Demo:** generated textured shapes, scripted events, and fixture masks test mechanics. They do not establish food-recognition quality. Hardware/live-camera interfaces are placeholders, not implemented adapters.
+- **Demo:** generated textured shapes, scripted events, and fixture masks test mechanics. They do not establish food-recognition quality. The optional study [live-camera adapter](LIVE_CAMERA_PIPELINE.md) is now implemented separately; mounted external-camera validation remains pending.
 
 # Main commands
 

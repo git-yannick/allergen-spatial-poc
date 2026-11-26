@@ -167,4 +167,7 @@ class LiveRuntime:
 
 
 def create_runtime(mode,scenario,sensor,logger):
+    if mode == 'webcam':
+        from .camera_runtime import CameraRuntime
+        return CameraRuntime(scenario, sensor, logger)
     return DryRunRuntime(scenario,sensor,logger) if mode=='dry-run' else LiveRuntime(scenario,sensor,logger)

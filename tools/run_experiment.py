@@ -43,7 +43,10 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config',default='configs/study_pilot.yaml')
     parser.add_argument('--participant')
-    parser.add_argument('--mode',choices=['dry-run','live'],default='dry-run')
+    parser.add_argument('--mode',choices=['dry-run','live','webcam'],default='dry-run',help='live retains recorded-video behavior; webcam uses asynchronous Cutie')
+    parser.add_argument('--camera-config', type=Path, help='Generic camera and frozen Cutie config; default configs/live_camera.yaml')
+    parser.add_argument('--camera-index', type=int)
+    parser.add_argument('--record-camera', action=argparse.BooleanOptionalAction, default=None, help='Optional incremental raw camera recording (default off)')
     parser.add_argument('--output')
     parser.add_argument('--session-id')
     parser.add_argument('--order',help='Condition order, e.g. B,A; uses --scenario')
@@ -61,6 +64,10 @@ def main(argv=None):
             session=StudySession.resume(args.resume);config=session.record.config
         else:
             config=load_study(args.config)
+            for scenario in config['scenarios'].values():
+                if args.camera_config: scenario['camera_config'] = str(args.camera_config.resolve())
+                if args.camera_index is not None: scenario.setdefault('camera_overrides', {})['index'] = args.camera_index
+                if args.record_camera is not None: scenario['record_camera'] = args.record_camera
             if args.participant:
                 order=None
                 if args.order:

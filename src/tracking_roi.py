@@ -1,7 +1,22 @@
 """Fixed, translation-only tracking coordinates. No detection or dynamic ROI."""
 from dataclasses import dataclass, replace
+import math
 
 import numpy as np
+
+
+def b10_roi(workspace, shape):
+    """Frozen B_10 setup policy: 10% per side, clipped, vertical stride-16 expansion.
+
+    This is the held-out validation's original geometry, shared by live setup.
+    Coordinates are xywh in the full tracking-view canvas.
+    """
+    x, y, w, h = workspace
+    FixedTrackingROI(x, y, w, h, tuple(shape))  # Validate the base workspace first.
+    fh, fw = shape
+    left = max(0, math.floor(x-.1*w)); right = min(fw, math.ceil(x+w+.1*w))
+    top = max(0, 16*math.floor((y-.1*h)/16)); bottom = min(fh, 16*math.ceil((y+h+.1*h)/16))
+    return dict(enabled=True, x=left, y=top, width=right-left, height=bottom-top)
 
 
 @dataclass(frozen=True)

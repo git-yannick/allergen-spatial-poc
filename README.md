@@ -67,6 +67,8 @@ The terminal prints separate local browser links. A shows chronological sensor r
 ## Documentation
 
 - [Project overview — authoritative architecture](docs/PROJECT_OVERVIEW.md)
+- [Live camera pipeline — generic webcam, asynchronous CUTIE, setup and sampling](docs/LIVE_CAMERA_PIPELINE.md)
+- [Participant UI — shared A/B layout, sampling controls and screenshots](docs/PARTICIPANT_UI.md)
 - [SAM 2 — current tracking implementation, setup, review, and corrections](docs/SAM2_TRACKING.md)
 - [Tracking optimization — measured study preset and short-run commands](docs/SAM2_OPTIMIZATION.md)
 - [Lightweight tracking comparison — MPS, MLX and MobileSAM measurements on M1](docs/LIGHTWEIGHT_TRACKING_COMPARISON.md)
