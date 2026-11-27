@@ -67,7 +67,7 @@ def load_study(path):
             raise ValueError('sensor_sequence must be a list of NEGATIVE/POSITIVE/INVALID')
         if scenario.get('exhausted_result', 'INVALID') not in RESULTS: raise ValueError('Invalid exhausted_result')
         if scenario.get('sensor_mode', 'predefined') not in {'predefined', 'random'}: raise ValueError('Invalid sensor_mode')
-        for name in ('tracking_config', 'initial_masks', 'image', 'camera_config'):
+        for name in ('tracking_config', 'initial_masks', 'image', 'camera_config', 'initialization_config'):
             if scenario.get(name): scenario[name] = str((path.parent/scenario[name]).resolve())
         for point in scenario.get('dry_run_positions', []):
             if not isinstance(point, list) or len(point)!=2 or any(type(v) is not int or v<0 for v in point):
@@ -91,6 +91,9 @@ def validate_order(order, scenarios):
 
 
 def scenario_sensor(scenario):
+    if scenario.get('food_truth') is not None:
+        from .sensor_simulation import FoodRegionSensorSimulator
+        return FoodRegionSensorSimulator(scenario['food_truth'],scenario['target_allergen'],scenario.get('seed',7),scenario.get('sensor_plan'))
     # A single wildcard cursor gives an identical chronological sequence regardless
     # of which component vision/researcher associates with the sample.
     config = deepcopy(DEFAULTS['sensor'])
@@ -175,6 +178,7 @@ class StudySession:
                                         software_source_sha256=fingerprint.hexdigest(),researcher_notes=notes)
         self.runtime_factory, self.clock = runtime_factory or create_runtime, clock
         self.runtime = self.logger = self.trial = None
+        self.sample_correction = None
         self._started = None
         self.save()
         self.event('session_created')
@@ -192,6 +196,7 @@ class StudySession:
         self.record = ExperimentSession(**json.loads((self.path/'session.json').read_text()))
         self.runtime_factory, self.clock = runtime_factory or create_runtime, clock
         self.runtime = self.logger = self.trial = None
+        self.sample_correction = None
         self._started = None
         # Vision memory cannot be reconstructed safely mid-manipulation. Preserve
         # the interrupted attempt, then let the researcher retry that order entry.
@@ -233,6 +238,7 @@ class StudySession:
         self.save()
 
     def prepare_trial(self):
+        self.sample_correction = None
         if self.trial and self.trial.phase not in {'COMPLETE', 'CANCELLED', 'INTERRUPTED'}:
             raise ValueError('Finish or cancel the current trial before advancing')
         if self.runtime: self.runtime.close(); self.runtime = None
@@ -275,17 +281,48 @@ class StudySession:
         timing = self.trial.sample_timings[str(self.runtime.sampler.pending.sample_id)]
         timing.update(after_captured_seconds=self.elapsed(), after_captured_at=utc_now())
         self.action('sample_after_captured', detection_status=result.status); self._save_trial()
+        from .researcher_sampling import remember_automatic
+        remember_automatic(self.runtime.sampler)
+        if self.record.config.get('sample_review_mode','manual')=='automatic':
+            return self.sample_review(automatic=True)
 
-    def sample_review(self, accept=True):
+    def sample_review(self, accept=True, automatic=False):
         if not self.trial or self.trial.phase!='SAMPLING': raise ValueError('No active trial')
-        event = self.runtime.sampler.accept() if accept else self.runtime.sampler.cancel('Researcher rejected association', rejected=True)
+        pending=self.runtime.sampler.pending
+        if accept and not automatic and getattr(self.runtime.sampler.sensor,'mode',None)=='per_food' and pending and pending.selected_region_index is None and not (pending.analysis and pending.analysis.component_id):
+            raise ValueError('Choose the sampled food region and location before confirming its simulated result')
+        event = self.runtime.sampler.accept(automatic=automatic) if accept else self.runtime.sampler.cancel('Researcher rejected association', rejected=True)
+        evaluation=getattr(self.runtime.sampler.sensor,'last_evaluation',None)
+        if accept and evaluation is not None:
+            event.comparison_metadata['simulated_sensor']=deepcopy(evaluation)
+            self.logger.event('simulated_sensor_evaluation',sample_id=event.sample_id,**deepcopy(evaluation))
         timing = self.trial.sample_timings[str(event.sample_id)]
         timing.update(confirmed_seconds=self.elapsed(), confirmed_at=utc_now())
         event.comparison_metadata['study_timing'] = deepcopy(timing)
+        if accept:
+            event.comparison_metadata['completion_mode']='automatic' if automatic else 'researcher_confirmed'
+            event.comparison_metadata.setdefault('original_sensor_result',event.sensor_result)
         self.logger.update_samples(self.runtime.sampler.samples)
-        self.action('sample_accepted' if accept else 'sample_rejected', sample_id=event.sample_id)
+        self.action('sample_completed_automatically' if automatic else 'sample_accepted' if accept else 'sample_rejected', actor='system' if automatic else 'researcher',sample_id=event.sample_id)
         self._save_trial()
         return event
+
+    def open_sample_correction(self, sample_id):
+        if not self.runtime:raise ValueError('No active trial evidence is available')
+        if getattr(self.runtime,'review',getattr(getattr(self.runtime,'app',None),'review',False)):raise ValueError('Finish the food-mask review before opening a completed sample')
+        from .completed_sample_review import CompletedSampleReview
+        self.sample_correction=CompletedSampleReview(self,int(sample_id))
+        self.action('completed_sample_review_opened',sample_id=int(sample_id))
+
+    def correct_completed_sample(self, sample_id, x, y, component_id=None):
+        if not self.sample_correction or self.sample_correction.event.sample_id!=int(sample_id):
+            raise ValueError('Open this completed sample before correcting its captured location')
+        event=self.sample_correction.apply(self,int(x),int(y),component_id)
+        self._save_trial()
+        return event
+
+    def close_sample_correction(self):
+        self.sample_correction=None
 
     def sample_cancel(self):
         if not self.runtime: raise ValueError('No active trial')

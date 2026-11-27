@@ -35,3 +35,68 @@ class ConfigurableSensorSimulator:
         index = self.cursors[key]
         self.cursors[key] += 1
         return sequence[index] if index < len(sequence) else self.exhausted_result
+
+
+def validate_sensor_plan(plan):
+    if not isinstance(plan,dict):raise ValueError('Choose a sensor simulation mode')
+    mode=plan.get('mode','correct')
+    if mode not in {'correct','scheduled','probabilistic'}:raise ValueError('Choose correct, planned errors or error probabilities')
+    numbers=plan.get('error_measurements',[])
+    if not isinstance(numbers,list) or any(type(number) is not int or number<1 for number in numbers):
+        raise ValueError('Planned error measurements must be positive whole numbers, starting at 1')
+    if mode=='scheduled' and not numbers:raise ValueError('Enter at least one measurement number for a planned error')
+    rates={}
+    for key in ('false_negative_rate','false_positive_rate'):
+        value=plan.get(key,0.)
+        if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not 0<=value<=1:
+            raise ValueError('Sensor error probabilities must be between 0 and 100 percent')
+        rates[key]=float(value)
+    return dict(mode=mode,error_measurements=sorted(set(numbers)),**rates)
+
+
+class FoodRegionSensorSimulator:
+    """Study-only results from researcher truth and a reproducible error plan."""
+    mode = 'per_food'
+
+    def __init__(self, truth, target_allergen, seed=7, plan=None):
+        self.truth={label.strip().casefold():dict(rule) for label,rule in truth.items()}
+        if any(type(rule.get('allergen_present')) is not bool for rule in self.truth.values()):
+            raise ValueError('Every food region needs an explicit simulated allergen status')
+        self.target_allergen=target_allergen;self.cursors=defaultdict(int)
+        self.seed=seed;self.rng=random.Random(seed);self.last_evaluation=None;self.measurement_count=0
+        self.plan=validate_sensor_plan(plan or {'mode':'correct'})
+
+    def _evaluate(self, component_label, number, draw, plan):
+        rule=self.truth.get(component_label.strip().casefold());probability=None;error=False
+        if rule is None:
+            value='INVALID';present=None;classification='unassigned'
+        else:
+            present=rule['allergen_present']
+            if plan['mode']=='scheduled':error=number in plan['error_measurements']
+            elif plan['mode']=='probabilistic':
+                probability=plan['false_negative_rate' if present else 'false_positive_rate']
+                if draw is None:raise ValueError('Original probability draw is unavailable for this sample')
+                error=draw<probability
+            positive=not present if error else present
+            value='POSITIVE' if positive else 'NEGATIVE'
+            classification=('true_positive' if positive else 'false_negative') if present else ('false_positive' if positive else 'true_negative')
+        return dict(target_allergen=self.target_allergen,component_label=component_label,
+            allergen_present=present,expected_sensor_result='POSITIVE' if present else 'NEGATIVE' if present is not None else None,
+            sensor_result=value,sensor_classification=classification,measurement_number=number,
+            error_mode=plan['mode'],error_applied=error,error_probability=probability,probability_draw=draw,seed=self.seed,
+            sensor_plan={**plan,'error_measurements':list(plan['error_measurements'])},
+            is_simulated=True,source='researcher_meal_setup')
+
+    def result(self, component_label):
+        key=component_label.strip().casefold();self.measurement_count+=1
+        self.cursors['*']=self.measurement_count
+        if key!='*':self.cursors[key]+=1
+        # Reserve one draw even for an unresolved association, so a later
+        # correction can replay this exact measurement without advancing RNG.
+        draw=self.rng.random() if self.plan['mode']=='probabilistic' else None
+        self.last_evaluation=self._evaluate(component_label,self.measurement_count,draw,self.plan)
+        return self.last_evaluation['sensor_result']
+
+    def replay(self, component_label, evaluation):
+        plan=validate_sensor_plan(evaluation.get('sensor_plan',self.plan))
+        return self._evaluate(component_label,evaluation['measurement_number'],evaluation.get('probability_draw'),plan)

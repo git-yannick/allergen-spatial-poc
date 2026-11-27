@@ -12,7 +12,7 @@ from src.camera_runtime import CameraRuntime
 from src.experiment import StudySession, load_study
 from src.experiment_runtime import DryRunRuntime
 from src.experiment_presentation import (participant_state, participant_image, participant_markers,
-    neutral_component_regions, spatial_context_image, draw_marker)
+    neutral_component_regions, labelled_component_regions, spatial_context_image, draw_marker)
 from src.experiment_server import StudyHost
 from tools.demo_sampling import scene
 
@@ -67,7 +67,7 @@ def test_neutral_regions_do_not_use_labels_ids_confidence_or_sensor_status(monke
 def test_final_numbered_markers_keep_result_color_and_draw_above_regions(result,color):
     image,foods,_=scene();markers=[dict(sample_id=7,result=result,point=[30,50])]
     # Point deliberately crosses a component boundary to verify drawing order.
-    expected=neutral_component_regions(image,foods);draw_marker(expected,[30,50],7,result)
+    expected=labelled_component_regions(image,foods);draw_marker(expected,[30,50],7,result)
     actual=spatial_context_image(image,foods,markers)
     assert np.array_equal(actual,expected)
     assert np.any(np.all(actual==color,axis=2))

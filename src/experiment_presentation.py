@@ -1,6 +1,7 @@
 """Participant allowlist and local evidence markers; no study recommendations."""
 from copy import deepcopy
 from pathlib import Path
+import hashlib
 import cv2
 import numpy as np
 
@@ -10,38 +11,60 @@ def completed_samples(session):
 
 
 def participant_samples(session):
-    """Only researcher-confirmed final events with an enabled sensor result."""
+    """Released automatic/manual events; no pending results or hidden truth."""
     return [s for s in completed_samples(session)
-            if s.researcher_confirmed and s.sensor_result in {'NEGATIVE','POSITIVE','INVALID'}]
+            if (s.researcher_confirmed or s.review_decision=='automatic') and s.sensor_result in {'NEGATIVE','POSITIVE','INVALID'}]
 
 
-def participant_state(session):
+def sample_location_status(sample):
+    return 'RESEARCHER_SPECIFIED' if sample.researcher_corrected else sample.comparison_metadata.get('location_status')
+
+
+def component_color(component):
+    from .food_initialization import REVIEW_COLORS
+    try:index=int(component.component_id.rsplit('_',1)[-1])-1
+    except ValueError:index=int.from_bytes(hashlib.sha256(component.component_id.encode()).digest()[:4],'big')
+    return REVIEW_COLORS[index%len(REVIEW_COLORS)]
+
+
+def presentation_condition(session, override=None):
+    if override not in {None,'A','B'}:raise ValueError('Participant view must be A or B')
+    return override or (session.trial.condition if session.trial else None)
+
+
+def participant_state(session, view=None):
     wording=session.record.config['wording']
     trial=session.trial
     if not trial:
         return {'phase':'WAITING','wording':wording,'history':[],'latest':None,'available':False,'can_finish':False}
     runtime=session.runtime
+    condition=presentation_condition(session,view)
     pending=bool(runtime and runtime.sampler.pending)
     history=[{'sample_id':s.sample_id,'result':s.sensor_result} for s in participant_samples(session)]
     sampling=trial.phase=='SAMPLING'
     control=('finish' if runtime.sampler.state=='SAMPLING_STARTED' else 'processing') if pending else 'start'
-    # No trial object, component names, scores, locations, ground truth, notes,
-    # next result or researcher errors cross this participant boundary.
-    return {'phase':trial.phase,'wording':wording,'target_allergen':trial.target_allergen,
+    # No trial object, technical IDs, ground truth, error plans or researcher
+    # diagnostics cross this boundary. B additionally gets food names/colors.
+    state={'phase':trial.phase,'wording':wording,'target_allergen':trial.target_allergen,
             'live_preview':bool(getattr(session.runtime,'live_preview',False)),
             'history':history,'latest':history[-1]['result'] if history else None,
             'sample_control':control,
             'can_complete':sampling and control=='finish' and bool(runtime and runtime.ready),
             'available':trial.phase=='SAMPLING' and not pending and bool(session.runtime and session.runtime.ready),
             'can_finish':trial.phase=='SAMPLING' and not pending,
-            'sampling':pending,'spatial_history':trial.condition=='B',
-            'spatial_context':trial.condition=='B',
-            'evidence_samples':[s.sample_id for s in completed_samples(session) if s.x is not None and s.after_frame_reference] if trial.condition=='B' else []}
+            'sampling':pending,'spatial_history':condition=='B',
+            'spatial_context':condition=='B',
+            'evidence_samples':[s.sample_id for s in completed_samples(session) if s.x is not None and s.after_frame_reference] if condition=='B' else []}
+    if condition=='B' and runtime:
+        state['food_legend']=[dict(label=c.label,color=component_color(c)) for c in runtime.components]
+        state['sample_foods']=[dict(sample_id=s.sample_id,label=s.food_component_label if s.food_component_id!='UNKNOWN' else None,
+                                  location_status=sample_location_status(s)) for s in participant_samples(session)]
+    return state
 
 
-def participant_markers(session):
+def participant_markers(session, view=None):
     """Final stored points only; no automatic position or bbox re-anchoring."""
-    if not session.trial or session.trial.condition!='B' or not session.runtime:return []
+    if not session.trial or presentation_condition(session,view)!='B' or not session.runtime:return []
     h,w=session.runtime.frame.image.shape[:2]
     return [dict(sample_id=s.sample_id,result=s.sensor_result,point=[s.x,s.y])
             for s in participant_samples(session)
@@ -105,24 +128,49 @@ def neutral_component_regions(image, components):
 
 
 def spatial_context_image(image, components, markers):
-    output=neutral_component_regions(image,components)
+    output=labelled_component_regions(image,components)
     for marker in markers:draw_marker(output,marker['point'],marker['sample_id'],marker['result'])
     return output
 
 
-def participant_image(session):
+def labelled_component_regions(image, components):
+    """Stable categorical food colors and names, independent of sensor truth."""
+    output=image.copy()
+    for component in components:
+        mask=component.mask
+        if mask.shape!=image.shape[:2]:raise ValueError('Participant mask must match full-view geometry')
+        if not mask.any():continue
+        color=component_color(component)
+        bgr=tuple(int(color[i:i+2],16) for i in (5,3,1))
+        output[mask]=(output[mask]*.76+np.array(bgr)*.24).astype('uint8')
+        contours,_=cv2.findContours(mask.astype('uint8'),cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)
+        cv2.drawContours(output,contours,-1,bgr,2,cv2.LINE_AA)
+        ys,xs=np.nonzero(mask);nearest=int(np.argmin((xs-xs.mean())**2+(ys-ys.mean())**2))
+        x,y=int(xs[nearest]),int(ys[nearest]);scale=max(.42,min(.65,image.shape[1]/1200))
+        text=component.label
+        (tw,th),base=cv2.getTextSize(text,cv2.FONT_HERSHEY_SIMPLEX,scale,1)
+        if tw>image.shape[1]-16:
+            scale*=max(.1,(image.shape[1]-16)/tw);(tw,th),base=cv2.getTextSize(text,cv2.FONT_HERSHEY_SIMPLEX,scale,1)
+        left=max(1,min(x-tw//2-5,image.shape[1]-tw-11));top=max(1,min(y-th//2-4,image.shape[0]-th-base-10))
+        cv2.rectangle(output,(left,top),(left+tw+10,top+th+base+8),(32,37,44),-1)
+        cv2.rectangle(output,(left,top),(left+3,top+th+base+8),bgr,-1)
+        cv2.putText(output,text,(left+6,top+th+3),cv2.FONT_HERSHEY_SIMPLEX,scale,(250,250,250),1,cv2.LINE_AA)
+    return output
+
+
+def participant_image(session, view=None):
     if not session.runtime: return np.full((360,640,3),35,'uint8')
     image=getattr(session.runtime,'participant_background',session.runtime.frame.image).copy()
-    if session.trial and session.trial.condition=='B':
-        image=spatial_context_image(image,session.runtime.components,participant_markers(session))
+    if session.trial and presentation_condition(session,view)=='B':
+        image=spatial_context_image(image,session.runtime.components,participant_markers(session,view))
     return image
 
 
-def evidence_images(session):
+def evidence_images(session, view=None):
     # Captured AFTER thumbnails retain exact historical coordinates even when
     # current bbox anchoring is unavailable. A gets no thumbnail data at all.
     images={}
-    if not session.trial or session.trial.condition!='B': return images
+    if not session.trial or presentation_condition(session,view)!='B': return images
     for s in completed_samples(session):
         if s.x is None or not s.after_frame_reference: continue
         image=(session.runtime.participant_background.copy() if hasattr(session.runtime,'participant_background')
@@ -134,12 +182,15 @@ def evidence_images(session):
 
 
 def researcher_state(session):
+    from .researcher_controls import control_state
+    from .researcher_sampling import sample_review_state
     trial=session.trial
     runtime=session.runtime
     sensor=runtime.sampler.sensor if runtime else None
     next_result=None
     if sensor:
-        if sensor.mode=='predefined':
+        if sensor.mode=='per_food':next_result='Defined per food region by the researcher'
+        elif sensor.mode=='predefined':
             index=sensor.cursors['*'];seq=sensor.sequences.get('*',[])
             next_result=seq[index] if index<len(seq) else sensor.exhausted_result
         else: next_result='Random; drawn on confirmation'
@@ -155,4 +206,12 @@ def researcher_state(session):
             'vision_review':bool(getattr(runtime,'review',getattr(getattr(runtime,'app',None),'review',False))),
             'live_preview':bool(getattr(runtime,'live_preview',False)),
             'camera_diagnostics':runtime.diagnostics() if getattr(runtime,'live_preview',False) else None,
+            'researcher_controls':control_state(session),
+            'mask_initialization':runtime.initialization_state() if hasattr(runtime,'initialization_state') else None,
+            'sample_review':session.sample_correction.state() if session.sample_correction else sample_review_state(runtime.sampler) if runtime else None,
+            'sample_correction':bool(session.sample_correction),
+            'sample_review_mode':session.record.config.get('sample_review_mode','manual'),
+            'sample_history':[dict(sample_id=s.sample_id,label=s.food_component_label,position=[s.x,s.y] if s.x is not None else None,
+                result=s.sensor_result,automatic=s.review_decision=='automatic',corrected=s.researcher_corrected,
+                location_status=sample_location_status(s)) for s in completed_samples(session)],
             'message':getattr(runtime,'message',getattr(getattr(runtime,'app',None),'message',''))}

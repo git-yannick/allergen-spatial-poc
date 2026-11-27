@@ -36,7 +36,9 @@ DEFAULTS = {
                     "match_margin": .12, "overlap_coverage": .35,
                     "split_coverage": .55, "change_threshold": .03,
                     "component_change_threshold": .08},
-    "sampling": {"enabled": False, "persistence_frames": 3, "persistence_fraction": .66,
+    "sampling": {"enabled": False, "association_strategy": "owned_change_v2",
+                 "persistence_frames": 3, "persistence_fraction": .66,
+                 "persistence_max_age_seconds": 1.5, "max_localized_fraction": .5,
                  "lab_threshold": 18., "intensity_threshold": 12., "edge_threshold": 30.,
                  "blur_kernel": 3, "morph_kernel": 3, "margin_pixels": 2, "boundary_pixels": 1,
                  "min_region_area": 20, "min_relative_area": .02, "ambiguity_ratio": .35,
@@ -80,6 +82,14 @@ def load_config(path=None):
 
 def validate(config):
     sampling = config["sampling"]
+    if sampling.get("association_strategy", "owned_change_v2") not in {"legacy", "owned_change_v2"}:
+        raise ValueError("sampling.association_strategy must be legacy or owned_change_v2")
+    for key in ("persistence_max_age_seconds", "max_localized_fraction"):
+        value = sampling.get(key, DEFAULTS['sampling'][key])
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"sampling.{key} must be finite and positive")
+    if sampling.get('max_localized_fraction', .5) > 1:
+        raise ValueError('sampling.max_localized_fraction must be at most 1')
     if not isinstance(sampling["enabled"], bool):
         raise ValueError("sampling.enabled must be boolean")
     if sampling["enabled"] and config["meal_states"]["enabled"]:

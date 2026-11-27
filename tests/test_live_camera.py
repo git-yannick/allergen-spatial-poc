@@ -203,15 +203,21 @@ def test_live_sampling_keeps_exact_rgb_mask_association_full_coordinates_and_sen
     try:
         runtime.pause();before=runtime.start()
         image=source.latest().frame.image.copy();image[160:184,210:234]=255-image[160:184,210:234]
-        packet=source.push(image);runtime.tick();analysis=runtime.complete()
+        packet=source.push(image);runtime.worker.paused.clear()
+        until(lambda:runtime.worker.latest().packet.frame.index==packet.frame.index)
+        runtime.pause()
+        latest=source.push(np.zeros_like(image))  # Preview is newer than the exact tracked pair.
+        runtime.tick();analysis=runtime.complete()
         assert runtime.sampler.sensor.cursors['*']==0
         runtime.manual(222,172);event=runtime.sampler.accept()
         assert event.sensor_result=='NEGATIVE' and event.food_component_label=='fried chicken'
         assert (event.x,event.y)==(222,172) and event.coordinate_frame=='after_tracking_view'
         assert event.after_frame_index==packet.frame.index
         live=event.comparison_metadata['live_camera']
-        assert live['after']['camera_frame']['frame_id']==1
-        assert live['after']['tracking']['source_frame_id']==0
+        assert live['after']['camera_frame']['frame_id']==latest.frame.index
+        assert live['after']['tracking']['source_frame_id']==packet.frame.index
+        assert live['after']['analysis_rgb_mask_synchronized']
+        assert live['after']['analysis_frame']['frame_id']==packet.frame.index
         assert live['after']['tracking']['source_frame_id']<=live['after']['camera_frame']['frame_id']
         assert np.array_equal(cv2.imread(str(runtime.logger.path/event.after_frame_reference)),image)
         assert before.before.frame.index==0 and event.after_timestamp>event.timestamp_start
@@ -223,8 +229,10 @@ def test_live_sampling_keeps_exact_rgb_mask_association_full_coordinates_and_sen
 def test_stale_endpoint_warns_without_cancelling_and_camera_failure_preserves_sample(tmp_path):
     runtime,source,tracker=live_runtime(tmp_path)
     try:
-        runtime.pause();runtime.config['stale_seconds']=.000001
-        runtime.start();source.push(source.latest().frame.image)
+        runtime.config['stale_seconds']=.000001
+        runtime.start();packet=source.push(source.latest().frame.image)
+        until(lambda:runtime.worker.latest().packet.frame.index==packet.frame.index)
+        runtime.pause()
         source.healthy=False;source.error='USB disconnected'
         with pytest.raises(ValueError):runtime.complete()
         assert runtime.sampler.state=='SAMPLING_STARTED' and runtime.sampler.sensor.cursors['*']==0
@@ -232,6 +240,23 @@ def test_stale_endpoint_warns_without_cancelling_and_camera_failure_preserves_sa
         assert runtime.sampler.state=='AWAITING_REVIEW' and 'TRACKING STALE' in runtime.warning
         assert runtime.sampler.pending.analysis.metadata['live_camera']['after']['stale']
         assert any('freshness' in w for w in runtime.sampler.pending.analysis.metadata['warnings'])
+        assert runtime.sampler.pending.analysis.status=='AMBIGUOUS'
+        assert runtime.sampler.pending.analysis.component_id is None
+    finally:runtime.close()
+
+
+def test_paused_tracking_cannot_pair_new_camera_rgb_with_an_old_mask(tmp_path):
+    runtime,source,tracker=live_runtime(tmp_path)
+    try:
+        runtime.pause();pending=runtime.start()
+        packet=source.push(np.full_like(source.latest().frame.image, 90))
+        with pytest.raises(ValueError,match='newer tracking result'):runtime.complete()
+        assert runtime.sampler.pending is pending and pending.after is None
+        assert runtime.sampler.state=='SAMPLING_STARTED' and runtime.sampler.sensor.cursors['*']==0
+        runtime.worker.paused.clear()
+        until(lambda:runtime.worker.latest().packet.frame.index==packet.frame.index)
+        runtime.complete()
+        assert np.array_equal(runtime.sampler.pending.after.frame.image, packet.frame.image)
     finally:runtime.close()
 
 

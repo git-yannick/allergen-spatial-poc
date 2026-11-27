@@ -20,6 +20,8 @@ class SampleAssociation:
 
     @property
     def selected_region_index(self):
+        if self.metadata.get('location_status') == 'UNCERTAIN':
+            return None
         choices = [i for i, r in enumerate(self.regions) if r.component_id == self.component_id]
         return max(choices, key=lambda i: self.regions[i].change_score, default=None)
 
@@ -85,6 +87,24 @@ class BeforeAfterChangeDetector:
                     record.update(method='component_crop_ECC', correlation=float(correlation))
             except cv2.error:
                 pass  # Geometry remains explicit, validated below.
+        if s.get('association_strategy', 'owned_change_v2') != 'legacy':
+            # Mask area/centroid changes are not necessarily object motion.
+            # Verify the proposed warp against unchanged image coordinates on
+            # ONE common support; clipped residuals prevent a removed bite from
+            # dominating registration. This also rejects mask-only jitter.
+            identity = np.eye(2, 3, dtype='float32')
+            support = a.mask | b.mask | _warp(a.mask, matrix, shape, True).astype(bool)
+            limit = s['intensity_threshold']/255.
+            def appearance_cost(m):
+                residual = np.abs(_warp(before_gray, m, shape)-after_gray)
+                return float(np.minimum(residual[support], limit).mean())
+            fitted_cost, identity_cost = appearance_cost(matrix), appearance_cost(identity)
+            identity_iou, _ = quality(identity)
+            if identity_iou >= s['min_alignment_iou'] and identity_cost < fitted_cost-.002:
+                record = dict(method='identity_appearance_verified', proposed_method=record['method'],
+                              proposed_matrix=matrix.tolist(), valid=True)
+                matrix = identity
+            record['appearance_costs'] = dict(proposed=fitted_cost, identity=identity_cost)
         iou, error = quality(matrix)
         valid = bool(iou >= s['min_alignment_iou'] and
                      np.linalg.norm(np.asarray(a.centroid)-b.centroid)/np.hypot(*shape) <= s['max_alignment_fraction'])
@@ -132,6 +152,11 @@ class BeforeAfterChangeDetector:
             changed = cv2.morphologyEx(changed.astype('uint8'), cv2.MORPH_OPEN, kernel)
             changed = cv2.morphologyEx(changed, cv2.MORPH_CLOSE, kernel).astype(bool) & support
             maps[identifier] = clean_regions(changed, s['min_region_area'])
+            if s.get('association_strategy', 'owned_change_v2') != 'legacy':
+                # Attribute evidence to the food that owned the pixels BEFORE
+                # sampling. Expanded AFTER masks can occupy a neighbour's newly
+                # exposed plate and otherwise duplicate its removal evidence.
+                maps[identifier] = clean_regions(maps[identifier] & moved_mask, s['min_region_area'])
             magnitudes[identifier] = np.minimum(lab/100., 1.)
         return maps, magnitudes, alignments, warnings
 
@@ -140,15 +165,24 @@ class BeforeAfterChangeDetector:
         maps, magnitudes, alignments, warnings = self._pair(before, after, before_components, after_components)
         old, new = {c.component_id: c for c in before_components}, {c.component_id: c for c in after_components}
         usable = [(f, c) for f, c in history if before.index < f.index < after.index]
+        improved = s.get('association_strategy', 'owned_change_v2') != 'legacy'
+        if improved:
+            usable = [(f, c) for f, c in usable if before.timestamp < f.timestamp < after.timestamp and
+                      after.timestamp-f.timestamp <= s.get('persistence_max_age_seconds', 1.5)]
+            usable = sorted({f.index: (f, c) for f, c in usable}.values(), key=lambda item: item[0].index)
         usable = usable[-max(s['persistence_frames']-1, 0):] if s['persistence_frames'] > 1 else []
         votes = {key: mask.astype('int16') for key, mask in maps.items()}
+        localization_valid = {key: alignments[key]['valid'] for key in maps}
+        loss_votes = {key: int((old[key].area-new[key].area)/max(old[key].area, 1) >= s['min_relative_area']) for key in maps}
         for frame, components in usable:
-            previous, _, _, prior_warnings = self._pair(before, frame, before_components, components)
+            previous, _, prior_alignments, prior_warnings = self._pair(before, frame, before_components, components)
             earlier = {c.component_id: c for c in components}
             warnings.extend(prior_warnings)
             for identifier in votes:
                 if identifier in previous and identifier in earlier and earlier[identifier].area and new[identifier].area:
+                    loss_votes[identifier] += int((old[identifier].area-earlier[identifier].area)/max(old[identifier].area, 1) >= s['min_relative_area'])
                     matrix, info = self.align_component(frame, after, earlier[identifier], new[identifier])
+                    localization_valid[identifier] &= prior_alignments[identifier]['valid'] and info['valid']
                     if info['valid']:
                         votes[identifier] += _warp(previous[identifier], matrix, after.image.shape[:2], True).astype('int16')
         observations = len(usable)+1
@@ -171,8 +205,18 @@ class BeforeAfterChangeDetector:
                         [x, y, x+w, y+h], pixels, pixels/max(component.area, old[identifier].area, 1),
                         score*pixels/max(area, 1)))
                     region_masks.append(region)
-            candidates.append({'component_id': identifier, 'semantic_label': component.label, 'changed_area_px': area,
-                               'relative_area': relative, 'score': score, 'region_indices': indexes})
+            candidate = {'component_id': identifier, 'semantic_label': component.label, 'changed_area_px': area,
+                         'relative_area': relative, 'score': score, 'region_indices': indexes}
+            if improved:
+                moved_mask = _warp(old[identifier].mask, np.asarray(alignments[identifier]['matrix']), mask.shape, True).astype(bool)
+                removed = mask & moved_mask & ~component.mask
+                lost_area = max(0, old[identifier].area-component.area)/max(old[identifier].area, 1)
+                removed_fraction = int(removed.sum())/max(old[identifier].area, 1)
+                removal_score = min(lost_area, removed_fraction)*float(magnitudes[identifier][removed].mean()) if removed.any() else 0.
+                candidate.update(net_area_loss_fraction=lost_area, removed_changed_area_px=int(removed.sum()),
+                                 area_loss_observations=loss_votes[identifier],
+                                 removal_score=removal_score if loss_votes[identifier] >= needed and lost_area >= s['min_relative_area'] and removed.sum() >= s['min_region_area'] else 0.)
+            candidates.append(candidate)
         # Reuse existing bounded background registration only to distinguish common
         # camera motion from independently moved foods, never to find sample pixels.
         shape = before.image.shape[:2]
@@ -193,6 +237,8 @@ class BeforeAfterChangeDetector:
                 moved.append(a.component_id)
         ranked = sorted((c for c in candidates if c['region_indices']), key=lambda c: c['score'], reverse=True)
         selected = None
+        decision_reason = 'no_visible_change'
+        location_status = 'UNAVAILABLE'
         if warnings or len(moved) > 1:
             status = 'AMBIGUOUS'
         elif not ranked:
@@ -201,8 +247,50 @@ class BeforeAfterChangeDetector:
             status = 'AMBIGUOUS'
         else:
             status, selected = 'DETECTED', ranked[0]['component_id']
+        if improved:
+            # A lost/uncertain identity can conceal a competing food. Keep this
+            # global veto, but separate rigid registration from food identity.
+            blocking = sorted(set(w for w in warnings if not w.endswith(': component alignment requires review')))
+            competing = len(ranked) > 1 and ranked[1]['score'] >= ranked[0]['score']*s['ambiguity_ratio']
+            removal_ranked = sorted((c for c in ranked if c['removal_score'] > 0), key=lambda c: c['removal_score'], reverse=True)
+            removal_clear = (bool(removal_ranked) and
+                             removal_ranked[0]['component_id'] == ranked[0]['component_id'] and
+                             (len(removal_ranked) == 1 or removal_ranked[1]['removal_score'] < removal_ranked[0]['removal_score']*s['ambiguity_ratio']))
+            background_verified = (global_info['status'] == 'ok' and global_info['method'] == 'OpenCV ECC Euclidean' and
+                                   (global_info.get('correlation') or 0.) >= s['min_ecc'])
+            if blocking or len(moved) > 1:
+                status, selected, decision_reason = 'AMBIGUOUS', None, 'unreliable_tracking_or_multiple_moved_foods'
+            elif not ranked:
+                status, selected = 'NO_VISIBLE_CHANGE', None
+            elif competing and not removal_clear:
+                status, selected, decision_reason = 'AMBIGUOUS', None, 'competing_food_changes'
+            else:
+                top = ranked[0]; selected = top['component_id']
+                aligned = localization_valid[selected]
+                if not aligned and not background_verified:
+                    status, selected, decision_reason = 'AMBIGUOUS', None, 'unverified_registration'
+                else:
+                    decision_reason = ('persistent_removal_and_appearance' if observations > 1 else 'removal_and_appearance') if competing else 'dominant_owned_appearance_change'
+                    largest = max((regions[j] for j in top['region_indices']), key=lambda r: r.area_px)
+                    box = largest.bounding_box
+                    food_boxes = [old[selected].bbox, new[selected].bbox]
+                    extent = (box[2]-box[0])*(box[3]-box[1])/max((b[2]-b[0])*(b[3]-b[1]) for b in food_boxes)
+                    top['location_extent_fraction'] = extent
+                    localized = (aligned and (not competing or observations > 1) and top['relative_area'] <= s.get('max_localized_fraction', .5) and
+                                 extent <= s.get('max_localized_fraction', .5) and
+                                 largest.area_px >= .5*top['changed_area_px'])
+                    location_status = 'ESTIMATED' if localized else 'UNCERTAIN'
+                    status = 'DETECTED' if localized else 'FOOD_IDENTIFIED'
+            extra = {'association_strategy': 'owned_change_v2', 'decision_reason': decision_reason,
+                     'food_status': 'IDENTIFIED' if selected else 'UNASSIGNED', 'location_status': location_status,
+                     'blocking_warnings': blocking,
+                     'background_registration_verified': background_verified,
+                     'localization_alignment_valid': localization_valid,
+                     'location_note': 'Appearance-region estimate, not an observed utensil contact' if location_status == 'ESTIMATED' else 'No precise sample point inferred'}
+        else:
+            extra = {'association_strategy': 'legacy'}
         return SampleAssociation(status, selected, regions, region_masks, sorted(candidates, key=lambda c: c['score'], reverse=True),
             {'alignments': alignments, 'global_motion': global_info, 'independently_moved_components': moved,
              'warnings': sorted(set(warnings)), 'persistence_observations': observations,
              'persistence_required_votes': needed, 'persistence_scope': 'temporal endpoint window' if observations > 1 else 'single AFTER endpoint only',
-             'score_meaning': 'Uncalibrated appearance-change ranking, never molecular evidence'})
+             'score_meaning': 'Uncalibrated appearance-change ranking, never molecular evidence', **extra})

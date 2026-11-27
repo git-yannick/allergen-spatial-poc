@@ -14,7 +14,8 @@ def headless_demo(session,count=3):
     while session.record.next_order_index<len(session.record.order):
         trial=session.prepare_trial();session.begin()
         for _ in range(count):
-            session.sample_start('participant');session.sample_complete();session.sample_review()
+            session.sample_start('participant');session.sample_complete()
+            if session.runtime.sampler.pending:session.sample_review()
         state=participant_state(session)
         history=[row['result'] for row in state['history']]
         markers=current_markers(session)
@@ -80,7 +81,7 @@ def main(argv=None):
             headless_demo(session,args.demo_samples)
         else:
             from src.experiment_server import serve
-            serve(config,session,args.port,not args.no_browser)
+            serve(config,session,args.port,not args.no_browser,args.mode)
         return 0
     except (OSError,ValueError,KeyError,TypeError) as exc:
         print(f'Experiment failed: {exc}',file=sys.stderr);return 2

@@ -1,0 +1,9 @@
+# Paths resolve relative to this file. Existing recording/predictions only.
+# Visual review of frames 0..119: handheld camera motion, no food interaction.
+# A different meal/recording from the three development sample events.
+sources:
+  - name: heldout_primary_static
+    video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
+    tracking: ../results/cutie_comparison/cutie_small/primary
+    pairs: [[0, 15], [15, 30], [30, 45], [45, 60], [60, 75], [75, 90], [90, 105], [105, 119]]
+    review_note: Static foods throughout; camera movement only. Negative controls, not positive sampling annotations.

@@ -13,18 +13,18 @@ from .config import DEFAULTS
 from .live_cutie import LiveCutieTracker, live_channels, load_live_config
 from .live_tracking import AsyncTrackingWorker
 from .mask_editor import MaskEditor
-from .meal_visualization import segmentation_overlay
 from .models import FoodComponent, Frame
 from .proposal_selection import load_proposals
 from .sampling import component_at
 from .tracked_sampling import TrackedSamplingController
 from .tracking_roi import FixedTrackingROI, b10_roi
+from .food_initialization import FrozenFoodDetector, map_proposals, reviewed_overlay, REVIEW_COLORS
 
 
 class CameraRuntime:
     live_preview = True
 
-    def __init__(self, scenario, sensor, logger, source=None, tracker_factory=None, live_config=None):
+    def __init__(self, scenario, sensor, logger, source=None, tracker_factory=None, live_config=None, initializer_factory=None):
         self.config = deepcopy(live_config or load_live_config(scenario.get('camera_config', Path(__file__).resolve().parent.parent/'configs/live_camera.yaml')))
         self.config['camera'].update(scenario.get('camera_overrides', {}))
         if 'record_camera' in scenario: self.config['record_camera'] = scenario['record_camera']
@@ -37,6 +37,11 @@ class CameraRuntime:
         self.worker = AsyncTrackingWorker(self.source, tracker_factory or (lambda: LiveCutieTracker(self.config, self.roi)), self.directory/'tracking_timing.csv')
         self.sampler = TrackedSamplingController(sensor, logger, deepcopy(DEFAULTS['sampling']))
         self.labels = list(scenario['components'])
+        self.food_detector = FrozenFoodDetector(scenario, initializer_factory)
+        self.detection = dict(state='NOT_STARTED', error='', labels=[])
+        self.automatic_masks = {}
+        self.mask_reviewed = {}
+        self.proposal_revision = 0
         self.frozen = None
         self.review_components = []
         self.editor = MaskEditor([])
@@ -87,7 +92,7 @@ class CameraRuntime:
 
     def freeze_setup(self):
         if self.sampler.pending: raise ValueError('Confirm or cancel the active sample before editing tracking masks')
-        if self.stage in {'INITIALIZING', 'CORRECTING'}: raise ValueError('Wait for the tracking command to complete')
+        if self.food_detector.busy or self.stage in {'INITIALIZING', 'CORRECTING'}: raise ValueError('Wait for the current detection/tracking command to complete')
         stable = self.worker.request_pause()
         if self.worker.initialized:
             if not stable:
@@ -99,6 +104,8 @@ class CameraRuntime:
             self.review_components = [c.copy() for c in result.components]
             self.stage = 'CORRECTION REVIEW'
         else:
+            self.automatic_masks = {}
+            self.detection = dict(state='NOT_STARTED', error='', labels=[])
             self.frozen = self._require_camera()
             self.review_components = [FoodComponent(f'component_{i+1:02d}', label,
                 np.zeros(self.frozen.frame.image.shape[:2], bool), tracking_status='UNINITIALIZED') for i, label in enumerate(self.labels)]
@@ -112,7 +119,77 @@ class CameraRuntime:
         self.review = True
         self.editor = MaskEditor(self.review_components)
         self.selected = 0
-        self.message = 'TAB selects food; C replaces, B appends; click polygon vertices, ENTER commits; A accepts the complete reviewed state.'
+        self.mask_reviewed = {c.component_id:False for c in self.review_components}
+        self.message = 'Detect Food Components to propose regions, then review each food. Missing regions can be drawn manually.'
+
+    def detect_foods(self, component_id=None):
+        if self.worker.initialized: raise ValueError('Automatic detection is for initial setup only; use the existing mask correction tools during tracking')
+        if not self.review or not self.frozen: raise ValueError('Prepare masks by freezing a clear meal frame first')
+        if self.editor.active: raise ValueError('Save or cancel the current drawing first')
+        labels=self.labels
+        if component_id is not None:
+            component=next((c for c in self.review_components if c.component_id==component_id),None)
+            if component is None: raise ValueError('Select a food from this scenario')
+            labels=[component.label]
+        self.food_detector.start(self.frozen.frame,labels)
+        self.detection=dict(state='DETECTING',error='',labels=list(labels))
+        self.stage='DETECTING FOOD'
+        self.message='Detecting food regions. Camera capture continues; review the proposals when ready.'
+        self.logger.event('food_detection_requested',labels=list(labels),frame_index=self.frozen.frame.index)
+
+    def _apply_food_detection(self):
+        result=self.food_detector.take()
+        if result is None:return
+        self.stage='INITIAL MASK REVIEW'
+        if not result['error']:
+            try:proposed,report=map_proposals(result['proposals'],self.labels,self.frozen.frame.image.shape[:2])
+            except Exception as exc:result['error']=f'{type(exc).__name__}: {exc}'
+        if result['error']:
+            self.detection=dict(state='FAILED',labels=result['labels'],error=result['error'])
+            self.message='Food detection could not finish. Retry detection or draw only the missing food regions manually.'
+            self.logger.event('food_detection_failed',**self.detection)
+            return
+        for i,component in enumerate(proposed):
+            if component.label in result['labels']:
+                self.review_components[i]=component
+                self.automatic_masks[component.component_id]=component.mask.copy()
+                self.mask_reviewed[component.component_id]=False
+        self.proposal_revision+=1
+        directory=self.directory/'proposals'/f'round_{self.proposal_revision:03d}'
+        from .benchmarking.visualization import save_predictions
+        from .benchmarking.metrics import semantic_union
+        save_predictions(directory,result['proposals'],semantic_union(result['proposals'],self.frozen.frame.image.shape[:2]))
+        self.logger.save_image(str((directory/'initial_frame.png').relative_to(self.logger.path)),self.frozen.frame.image)
+        self.logger._json(directory/'proposal_selection.json',report)
+        self.detection=dict(state='REVIEW',error='',labels=result['labels'],model=result['model'],proposal_directory=str(directory))
+        self.logger.save_components(self.review_components,self.frozen.frame.index,'automatic_live_proposals')
+        self.logger.event('food_masks_proposed',frame_index=self.frozen.frame.index,model=result['model'],selection=report)
+        missing=[c.label for c in self.review_components if not c.area]
+        self.message=('Mask missing: '+', '.join(missing)+'. Draw only the missing regions manually; keep the other proposals.') if missing else 'Review each proposed food region, then accept the masks to start tracking.'
+
+    def edit_component(self, component_id, mode='replace'):
+        if not self.review or self.food_detector.busy: raise ValueError('Freeze the frame and wait for food detection before editing')
+        if mode not in {'replace','append'}: raise ValueError('Choose Replace or Add part')
+        ids=[c.component_id for c in self.review_components]
+        if component_id not in ids: raise ValueError('Select a food from this scenario')
+        if self.editor.active: raise ValueError('Save or cancel the current drawing first')
+        self.selected=ids.index(component_id)
+        self.key(ord('c') if mode=='replace' else ord('b'))
+
+    def review_masks(self, component_id=None):
+        if not self.review or self.editor.active or self.food_detector.busy: raise ValueError('Finish detection/drawing before accepting food regions')
+        components=[c for c in self.review_components if component_id is None or c.component_id==component_id]
+        if not components or any(not c.area for c in components): raise ValueError('Draw the missing food region before accepting it')
+        for c in components:self.mask_reviewed[c.component_id]=True
+        self.message='Food regions accepted. Start tracking when the whole meal has been reviewed.'
+
+    def initialization_state(self):
+        components=self.review_components if self.review else self.components
+        return dict(detection=deepcopy(self.detection),foods=[dict(id=c.component_id,label=c.label,
+            color=REVIEW_COLORS[i%len(REVIEW_COLORS)],present=bool(c.area),accepted=self.mask_reviewed.get(c.component_id,False),
+            status='Missing' if not c.area else 'Accepted' if self.mask_reviewed.get(c.component_id) else
+                'Needs review' if c.uncertain else 'Drawn',reason=c.reason)
+            for i,c in enumerate(components)],selected_id=self.review_components[self.selected].component_id if self.review_components else None)
 
     def define_workspace(self, xywh):
         if self.roi_locked: raise ValueError('ROI is fixed for the entire trial; prepare a new trial to change it')
@@ -136,6 +213,7 @@ class CameraRuntime:
         self.review_components = components
 
     def accept_masks(self):
+        if self.food_detector.busy: raise ValueError('Wait for food detection before accepting masks')
         if not self.review or self.editor.active: raise ValueError('Finish the polygon and review all masks first')
         ordered, _ = live_channels(self.review_components, allow_empty=self.worker.initialized)
         roi = FixedTrackingROI.from_config(self.roi, self.frozen.frame.image.shape[:2])
@@ -149,11 +227,17 @@ class CameraRuntime:
         name = f'correction_{self.correction_number+1:03d}' if correction else 'setup'
         self.logger.save_image(f'live_camera/{name}/initial_frame.png', self.frozen.frame.image)
         self.logger.save_components(ordered, self.frozen.frame.index, f'live_{name}')
-        review = dict(accepted=True, packet=self.frozen.metadata(), roi=self.roi,
+        automatic=any(mask.any() for mask in self.automatic_masks.values())
+        corrected=any(c.component_id not in self.automatic_masks or not np.array_equal(c.mask,self.automatic_masks[c.component_id]) for c in ordered)
+        initialization_source='automatic_corrected' if automatic and corrected else 'automatic' if automatic else 'manual'
+        self.mask_reviewed={c.component_id:True for c in ordered}
+        review = dict(accepted=True, packet=self.frozen.metadata(), roi=self.roi,mask_initialization_source=initialization_source,
+                      initialization=deepcopy(self.detection),
                       reviewed_at_wall_time=time.time(), coordinate_frame='full tracking-view pixels',
                       masks=[dict(component_id=c.component_id, label=c.label,
                           sha256=hashlib.sha256(c.mask.tobytes()).hexdigest()) for c in ordered])
         self.logger._json(self.directory/name/'review.json', review)
+        self.food_detector.release()
         self.awaited_command = self.worker.completed_commands+1
         self.worker.submit(kind, self.frozen, ordered)
         self.correction_number += int(correction)
@@ -163,6 +247,7 @@ class CameraRuntime:
         self._write_metadata()
 
     def tick(self):
+        if self.food_detector.busy:self._apply_food_detection()
         if self.stage == 'FREEZING CORRECTION' and not self.worker.in_flight:
             self.freeze_setup()
         result = self.worker.latest()
@@ -178,12 +263,11 @@ class CameraRuntime:
                 self.message = 'Live tracking active. SPACE captures BEFORE; ENTER captures AFTER. E freezes a permanent correction.'
                 self._write_metadata()
         self.seen_result = result
-        packet = self.source.latest()
-        if packet and packet.frame.index != self.observed_id and result and self.source.healthy:
-            self.observed_id = packet.frame.index
-            # Existing controller handles nonconsecutive camera observations by
-            # clearing its persistence window. Never invent intervening frames.
-            self.sampler.observe(packet.frame, list(result.components))
+        if result and result.packet.frame.index != self.observed_id and self.source.healthy:
+            self.observed_id = result.packet.frame.index
+            # Camera IDs naturally skip at the lower tracking rate. Retain real
+            # tracked observations, with the RGB that actually owns each mask.
+            self.sampler.observe(result.packet.frame, list(result.components), allow_frame_gaps=True)
 
     def _endpoint(self, kind):
         if not self.ready: raise ValueError('Connect the camera and accept initialization/correction before sampling')
@@ -191,18 +275,21 @@ class CameraRuntime:
         # Read the result first so its source can never be newer than the RGB
         # endpoint selected immediately afterwards.
         packet = self._require_camera()
+        if kind == 'after' and self.sampler.pending and result.packet.frame.index <= self.sampler.pending.before.frame.index:
+            raise ValueError('Wait for a newer tracking result before Finish Sample. Resume tracking if it is paused.')
         stale = not result.fresh(self.config.get('stale_seconds', 1.))
         self.warning = ('TRACKING STALE: endpoint uses the recorded older mask state. Researcher must review; wait for a fresh result before capturing if needed.' if stale else '')
         number = self.sampler.pending.sample_id if self.sampler.pending else len(self.sampler.samples)+1
         reference = self.logger.save_image(f'live_camera/samples/sample_{number:03d}_{kind}_tracking_rgb.png', result.packet.frame.image)
         metadata = dict(camera_frame=packet.metadata(), tracking=result.metadata(), tracking_rgb_reference=reference,
+                        analysis_frame=result.packet.metadata(), analysis_rgb_mask_synchronized=True,
                         stale=stale, stale_threshold_seconds=self.config.get('stale_seconds', 1.),
-                        notice='RGB endpoint is the latest camera frame; masks belong to the explicitly recorded tracking source frame')
+                        notice='Analysis RGB and masks share the tracking source frame; camera_frame records the button-time live capture')
         self.logger._json(self.directory/'samples'/f'sample_{number:03d}_{kind}.json', metadata)
         self.logger.event('live_camera_endpoint', sample_id=number, endpoint=kind, **metadata)
         self.endpoints[kind] = metadata
         self.message = self.warning or f'{kind.upper()} captured with an associated fresh tracking state.'
-        return packet.frame, list(result.components)
+        return result.packet.frame, list(result.components)
 
     def start(self):
         if self.sampler.pending: raise ValueError('A sample is already active')
@@ -217,13 +304,30 @@ class CameraRuntime:
         result.metadata['live_camera'] = deepcopy(self.endpoints)
         for kind, endpoint in self.endpoints.items():
             if endpoint['stale']: result.metadata['warnings'].append(f'{kind.upper()}: live tracking state exceeded freshness threshold')
+        if any(endpoint['stale'] for endpoint in self.endpoints.values()):
+            result.status = 'AMBIGUOUS'; result.component_id = None
+            self.sampler.pending.selected_region_index = None
+            result.metadata.update(food_status='UNASSIGNED', location_status='UNAVAILABLE', decision_reason='stale_live_endpoint')
+            result.metadata.setdefault('blocking_warnings', []).append('Live endpoint tracking exceeded freshness threshold')
+            self.sampler._debug(); self.sampler._sync()
+        self.logger.event('live_sample_endpoint_quality', sample_id=self.sampler.pending.sample_id,
+                          detection_status=result.status, metadata=deepcopy(result.metadata['live_camera']),
+                          blocking_warnings=result.metadata.get('blocking_warnings', []))
         self._write_metadata()
         return result
 
     def pause(self): self.worker.request_pause()
 
     def key(self, key):
+        if self.food_detector.busy: raise ValueError('Food detection is running; please wait before editing')
         if key in {ord('q'), ord('r'), 27}: raise ValueError('Use study controls to cancel a sample/trial')
+        if key in {ord('i'),ord('k')}:
+            raise ValueError('Live CUTIE does not use SAM2 point prompts. Freeze the frame, select a component, then use C/B polygons and A to accept.')
+        if key == ord('.'):
+            raise ValueError('Step applies to recorded video. Live CUTIE reads the latest camera frame; initialize masks, then P pauses/resumes tracking.')
+        if key == ord('e') and self.review:
+            self.message='Editing the existing frozen frame. TAB selects food; C replaces or B appends a mask; ENTER commits and A accepts.'
+            return
         if key in {ord('f'), ord('e')}:
             return self.freeze_setup()
         if key == ord('p') and self.worker.initialized and not self.review:
@@ -234,12 +338,18 @@ class CameraRuntime:
         if self.stage in {'INITIALIZING', 'CORRECTING'}: raise ValueError('Wait for tracking initialization/correction')
         if key == 9:
             self.selected = (self.selected+1) % len(self.review_components)
+            self.message=f'Selected {self.review_components[self.selected].label}. C replaces or B appends its mask.'
         elif key in {ord('c'), ord('b')}:
             c = self.review_components[self.selected]
             self.editor.begin('replace' if key == ord('c') else 'append', c.component_id, c.label, self.review_components)
+            self.message=f'Drawing {c.label}: click at least three vertices, ENTER commits; X cancels.'
         elif key in {10, 13} and self.editor.active:
+            target=self.editor.target_id
             self.editor.commit(self.review_components, self.frozen.frame.image.shape[:2], self.logger, self.frozen.frame.index)
-        elif key == ord('x'): self.editor.cancel()
+            self.mask_reviewed[target]=False
+            self.message='Polygon saved. TAB selects the next food; complete every initial mask, then A accepts.'
+        elif key == ord('x'):
+            self.editor.cancel();self.message='Polygon cancelled; previously committed masks are preserved.'
         elif key == ord('a'): self.accept_masks()
         else: raise ValueError('Live mask review: TAB, C/B, click vertices, ENTER, X, A')
 
@@ -268,7 +378,15 @@ class CameraRuntime:
             result = self.worker.latest()
             components = list(result.components) if result else []
             frame = self.frame
-        image = segmentation_overlay(frame, components)
+        # Normal researcher images identify foods by name; internal object IDs
+        # remain available in Advanced / Diagnostics rather than on the meal.
+        image = reviewed_overlay(frame, components)
+        if self.sampler.pending and self.sampler.pending.after:
+            review=self.sampler.pending.analysis.metadata.get('researcher_review',{}) if self.sampler.pending.analysis else {}
+            point=review.get('final_position')
+            if point:
+                cv2.circle(image,tuple(point),9,(210,120,155),2,cv2.LINE_AA)
+                cv2.drawMarker(image,tuple(point),(245,245,245),cv2.MARKER_CROSS,12,1)
         if self.roi:
             r = self.roi
             cv2.rectangle(image, (r['x'], r['y']), (r['x']+r['width']-1, r['y']+r['height']-1), (0, 210, 255), 1)
@@ -303,7 +421,7 @@ class CameraRuntime:
         if self.closed: return
         self.closed = True
         errors = []
-        for close in (self.worker.close, self.recorder.close if self.recorder else lambda:None, self.source.close):
+        for close in (self.worker.close, self.food_detector.close, self.recorder.close if self.recorder else lambda:None, self.source.close):
             try: close()
             except Exception as exc: errors.append(str(exc))
         self.sampler.abort_pending('Study camera runtime closed')

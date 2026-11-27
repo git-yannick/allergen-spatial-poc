@@ -1,0 +1,43 @@
+# Live meal scenario; existing pilot order and simulated sensor schedule preserved.
+version: 1
+sample_review_mode: automatic
+output_dir: ../results/study
+order:
+- scenario_id: meal_01
+  condition: A
+- scenario_id: meal_01
+  condition: B
+participant_orders:
+  P002:
+  - scenario_id: meal_01
+    condition: B
+  - scenario_id: meal_01
+    condition: A
+scenarios:
+  meal_01:
+    target_allergen: peanut
+    components:
+    - rice
+    - water spinach
+    - tofu
+    - kimchi
+    sensor_sequence:
+    - NEGATIVE
+    - NEGATIVE
+    - INVALID
+    - NEGATIVE
+    - POSITIVE
+    exhausted_result: INVALID
+    ground_truth_decision: DO_NOT_EAT
+    dry_run_positions:
+    - - 222
+      - 172
+    - - 75
+      - 172
+    - - 70
+      - 60
+    - - 220
+      - 60
+    tracking_config: lunch_sam2_study.yaml
+    name: Rice, water spinach, tofu and kimchi
+    initialization_config: lunch_sam2_study.yaml

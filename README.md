@@ -64,11 +64,25 @@ Run the participant/researcher interface with the same sampling and logging pipe
 
 The terminal prints separate local browser links. A shows chronological sensor results; B adds local spatial sample history. Participants choose when to finish, make an Eat / Do not eat decision, and enter confidence. Session data is saved under `results/study/P001/session_<id>/`. Use `--headless-demo` for a complete model-free A/B validation or `--mode live` for the existing tracked-video runtime. See [experiment setup, controls, restart and CSV export](docs/EXPERIMENT_SUITE.md).
 
+For the guided webcam experiment (food regions and condition are editable in the researcher page):
+
+```bash
+PYTORCH_ENABLE_MPS_FALLBACK=0 .venv/bin/python -m tools.run_experiment \
+  --config configs/study_live_meal.yaml --mode webcam --record-camera
+```
+
+Enter the participant ID, choose A/B, define the food-region labels/count and simulated contamination, then choose planned measurement errors or false-negative/false-positive probabilities. Detect/review the masks and start tracking. Both participant views can be opened/copied from the researcher page; they share one session and sample history. B shows named food regions in distinct colors. Samples finish automatically; the researcher can correct earlier samples without pausing the participant. See the [operator workflow](docs/RESEARCHER_WORKFLOW.md).
+
+Sample association now uses synchronized tracked RGB/masks and distinguishes food identity from an uncertain precise location. The [sample-association validation](docs/SAMPLE_ASSOCIATION_VALIDATION.md) includes reproducible offline replay commands, the latest meal comparison and controls from another recording; it reuses cached predictions without model inference.
+
 ## Documentation
 
 - [Project overview — authoritative architecture](docs/PROJECT_OVERVIEW.md)
 - [Live camera pipeline — generic webcam, asynchronous CUTIE, setup and sampling](docs/LIVE_CAMERA_PIPELINE.md)
+- [Researcher workflow — guided automatic food initialization, participant link and trial controls](docs/RESEARCHER_WORKFLOW.md)
 - [Participant UI — shared A/B layout, sampling controls and screenshots](docs/PARTICIPANT_UI.md)
+- [Sample association — current detector, cached replay, real-meal results and limits](docs/SAMPLE_ASSOCIATION_VALIDATION.md)
+- [Next sample-association improvements — rice/spinach/kimchi evidence and ordered evaluation plan](docs/SAMPLE_ASSOCIATION_IMPROVEMENT_PLAN.md)
 - [SAM 2 — current tracking implementation, setup, review, and corrections](docs/SAM2_TRACKING.md)
 - [Tracking optimization — measured study preset and short-run commands](docs/SAM2_OPTIMIZATION.md)
 - [Lightweight tracking comparison — MPS, MLX and MobileSAM measurements on M1](docs/LIGHTWEIGHT_TRACKING_COMPARISON.md)

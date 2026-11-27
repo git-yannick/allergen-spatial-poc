@@ -45,6 +45,22 @@ class PendingSample:
     final_event: SampleEvent | None = None
 
 
+def manual_region(components, component_id, point, radius):
+    if point is None: raise ValueError('Click a location in the captured AFTER food first')
+    x, y = (int(v) for v in point)
+    component, hits = component_at(components, x, y)
+    if component is None or component.component_id != component_id:
+        raise ValueError('Manual location must uniquely belong to the selected tracked AFTER component')
+    mask = np.zeros(component.mask.shape, 'uint8')
+    cv2.circle(mask, (x, y), radius, 1, -1)
+    mask = mask.astype(bool) & component.mask
+    ys, xs = np.nonzero(mask)
+    region = ChangeRegion(component_id, component.label, float(xs.mean()), float(ys.mean()),
+        [int(xs.min()), int(ys.min()), int(xs.max())+1, int(ys.max())+1], int(mask.sum()),
+        float(mask.sum()/max(component.area, 1)), 0., 'RESEARCHER_CORRECTED')
+    return region,mask,(x,y)
+
+
 class TrackedSamplingController:
     def __init__(self, sensor, logger, settings, detector=None):
         self.sensor, self.logger, self.settings = sensor, logger, settings
@@ -74,10 +90,12 @@ class TrackedSamplingController:
         self.logger.save_components(snapshot.components, snapshot.frame.index, f'sample_{sample_id:03d}_{kind}')
         return reference
 
-    def observe(self, frame, components):
+    def observe(self, frame, components, allow_frame_gaps=False):
         if self.state != 'SAMPLING_STARTED': return
         snapshot = freeze(frame, components)
-        if self.recent and frame.index != self.recent[-1].frame.index+1:
+        if self.recent and (frame.index <= self.recent[-1].frame.index or
+                            frame.timestamp <= self.recent[-1].frame.timestamp or
+                            (not allow_frame_gaps and frame.index != self.recent[-1].frame.index+1)):
             self.recent.clear()  # No future-frame leakage on seek/correction.
         if frame.index > self.pending.before.frame.index:
             self.recent.append(snapshot)
@@ -138,18 +156,7 @@ class TrackedSamplingController:
     def manual_select(self, component_id, point):
         p = self._review_pending()
         if p.final_event is not None: raise ValueError('Result already drawn; retry acceptance before editing another event')
-        if point is None: raise ValueError('Click a location in the captured AFTER food first')
-        x, y = (int(v) for v in point)
-        component, hits = component_at(p.after.components, x, y)
-        if component is None or component.component_id != component_id:
-            raise ValueError('Manual location must uniquely belong to the selected tracked AFTER component')
-        mask = np.zeros(component.mask.shape, 'uint8')
-        cv2.circle(mask, (x, y), self.settings['manual_radius'], 1, -1)
-        mask = mask.astype(bool) & component.mask
-        ys, xs = np.nonzero(mask)
-        region = ChangeRegion(component_id, component.label, float(xs.mean()), float(ys.mean()),
-            [int(xs.min()), int(ys.min()), int(xs.max())+1, int(ys.max())+1], int(mask.sum()),
-            float(mask.sum()/max(component.area, 1)), 0., 'RESEARCHER_CORRECTED')
+        region,mask,(x,y)=manual_region(p.after.components,component_id,point,self.settings['manual_radius'])
         region.mask_reference = self.logger.save_mask(f'sampling/sample_{p.sample_id:03d}/manual_region.png', mask)
         p.analysis.regions.append(region); p.analysis.region_masks.append(mask)
         p.selected_region_index = len(p.analysis.regions)-1
@@ -183,15 +190,19 @@ class TrackedSamplingController:
             box = component.bbox
             if box and box[0] <= x < box[2] and box[1] <= y < box[3]:
                 relative = [(x-box[0])/max(box[2]-box[0], 1), (y-box[1])/max(box[3]-box[1], 1)]
-        accepted = decision == 'accepted'
+        accepted = decision in {'accepted','automatic'}
+        identified = (next((c for c in p.after.components if c.component_id == p.analysis.component_id), None)
+                      if p.after and p.analysis and p.analysis.component_id else None)
+        identifier = region.component_id if region else identified.component_id if identified else 'UNKNOWN'
+        label = region.semantic_label if region else identified.label if identified else 'UNKNOWN'
         status = ('RESEARCHER_CORRECTED' if p.researcher_corrected else p.analysis.status) if accepted else 'CANCELLED'
         event = SampleEvent(p.sample_id, p.before.frame.timestamp, p.before.frame.index, x if accepted else None, y if accepted else None,
-            region.component_id if region and accepted else 'UNKNOWN', region.semantic_label if region and accepted else 'UNKNOWN', None,
+            identifier if accepted else 'UNKNOWN', label if accepted else 'UNKNOWN', None,
             before_frame_reference=p.before_reference, after_frame_reference=p.after_reference,
             after_frame_index=p.after.frame.index if p.after else None, after_timestamp=p.after.frame.timestamp if p.after else None,
             timestamp_start=p.before.frame.timestamp, timestamp_complete=p.after.frame.timestamp if p.after else None,
             status='completed' if accepted else 'cancelled', detection_status=status,
-            researcher_confirmed=accepted, researcher_corrected=p.researcher_corrected, review_decision=decision,
+            researcher_confirmed=accepted and decision!='automatic', researcher_corrected=p.researcher_corrected, review_decision=decision,
             change_region=region if accepted else None, normalized_frame_xy=normalized if accepted else None,
             changed_region_mask_reference=region.mask_reference if region and accepted else None,
             component_relative_xy=relative if accepted else None, component_reference_bbox=box if accepted else None,
@@ -207,17 +218,17 @@ class TrackedSamplingController:
                                  'manual_region_is_visual_detection': False if p.researcher_corrected else None})
         return event
 
-    def accept(self):
+    def accept(self, automatic=False):
         p = self._review_pending()
         # Keep an already drawn result if an I/O error requires finalization retry.
         if p.final_event is None:
-            p.final_event = self._event(p, 'accepted')
+            p.final_event = self._event(p, 'automatic' if automatic else 'accepted')
             p.final_event.sensor_result = self.sensor.result(p.final_event.food_component_label)
         event = p.final_event
         if not any(s.sample_id == event.sample_id for s in self.samples): self.samples.append(event)
         self.logger.update_samples(self.samples)
         self.logger.event('tracked_sample_completed', trial_id=self.logger.trial_id, sample_event=event.to_dict(),
-                          sensor_notice='SIMULATED; one draw after explicit researcher confirmation')
+                          sensor_notice='SIMULATED; one draw on automatic sample completion' if event.review_decision=='automatic' else 'SIMULATED; one draw after explicit researcher confirmation')
         self._debug(event)
         self.pending = None; self.recent.clear(); self.state = 'COMPLETE'; self._sync()
         return event
@@ -256,7 +267,8 @@ class TrackedSamplingController:
             return segmentation_overlay(Frame(image, snapshot.frame.index, snapshot.frame.timestamp), components)
         left, right = preview(p.before), preview(p.after)
         mask = np.zeros(p.after.frame.image.shape[:2], bool)
-        for region in p.analysis.region_masks: mask |= region
+        for region, evidence in zip(p.analysis.region_masks, p.analysis.regions):
+            if p.analysis.component_id is None or evidence.component_id == p.analysis.component_id: mask |= region
         if p.selected_region_index is not None:
             mask = p.analysis.region_masks[p.selected_region_index]
         display_mask = cv2.resize(mask.astype('uint8'), (right.shape[1], right.shape[0]), interpolation=cv2.INTER_NEAREST).astype(bool)
@@ -268,7 +280,8 @@ class TrackedSamplingController:
         band = np.full((62, left.shape[1]*2, 3), 24, 'uint8')
         region = p.analysis.regions[p.selected_region_index] if p.selected_region_index is not None else None
         text = f'BEFORE | AFTER | sample {p.sample_id} | {event.detection_status if event else p.analysis.status}'
-        label = region.semantic_label if region else 'UNKNOWN; no component selected'
+        identified = next((c.label for c in p.after.components if c.component_id == p.analysis.component_id), None)
+        label = region.semantic_label if region else f'{identified}; location uncertain' if identified else 'UNKNOWN; no component selected'
         sensor = event.sensor_result if event and event.sensor_result is not None else 'not drawn'
         cv2.putText(band, text, (5, 22), cv2.FONT_HERSHEY_SIMPLEX, .45, (240, 240, 240), 1)
         cv2.putText(band, f'{label} | simulated sensor: {sensor}', (5, 47), cv2.FONT_HERSHEY_SIMPLEX, .45, (240, 240, 240), 1)
