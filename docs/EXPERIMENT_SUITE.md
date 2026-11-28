@@ -8,7 +8,8 @@ Both conditions record the same spatial SampleEvent information and use the same
 
 | | A: results only | B: results plus spatial history |
 | --- | --- | --- |
-| Title and target allergen | Yes | Same |
+| Study title | Yes | Same |
+| Target-allergen heading and simulation notice | Hidden | Hidden |
 | Live meal image and neutral tracked region masks | Hidden | Shown |
 | Latest result, chronological sample number/result history | Yes | Same |
 | Local numbered result markers | Hidden | Shown |
@@ -43,7 +44,7 @@ Use `--port 8766` for a different local port, `--no-browser` to open the printed
 
 1. The participant waits while the researcher prepares the trial.
 2. Researcher selects **Begin trial**. Study timing starts here, after preparation/inference.
-3. Participant sees the target allergen, latest result, chronological history and **Take Sample** / **Finish Trial** controls. B additionally shows live meal video, neutral tracked masks and confirmed spatial history; A has a compact sensor-only layout.
+3. Participant sees the latest result, chronological history and **Take Sample** / **Finish Trial** controls. Target-allergen and simulation notices are hidden in both participant views. B additionally shows live meal video, tracked masks and spatial history; A has a compact sensor-only layout.
 4. **Take Sample** (or researcher SPACE) freezes BEFORE. The participant button changes to **Finish Sample**, which invokes the existing AFTER action, also available through researcher ENTER.
 5. After AFTER capture the participant sees neutral **Processing...** while the researcher confirms/corrects. The existing sampler draws one simulated result only on confirmation. History updates; B alone adds local final-position markers to the meal image.
 6. Participant selects **Finish Trial** when they choose. A pending sample must first be confirmed or cancelled. There is no suggested sample count or stopping threshold.

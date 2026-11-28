@@ -1,6 +1,7 @@
 # Live meal scenario; existing pilot order and simulated sensor schedule preserved.
 version: 1
 sample_review_mode: automatic
+surface_changes_enabled: false
 output_dir: ../results/study
 order:
 - scenario_id: meal_01

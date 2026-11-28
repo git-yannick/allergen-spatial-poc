@@ -43,6 +43,9 @@ def test_conditions_have_identical_confirmed_sensor_history_and_internal_locatio
             view=participant_state(session);histories.append(view['history'])
             locations.append([(e.x,e.y,e.food_component_label) for e in events])
             assert view['latest']=='NEGATIVE' and view['can_finish']
+            assert 'target_allergen' not in view
+            assert not {'target','notice'} & view['wording'].keys()
+            assert session.trial.target_allergen == config['scenarios']['meal_01']['target_allergen']
             assert all(set(row)=={'sample_id','result'} for row in view['history'])
             assert not {'components','tracking','ground_truth','final_component','automatic_position','position_source','researcher_corrected','camera_diagnostics'} & view.keys()
             markers=participant_markers(session)

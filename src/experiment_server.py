@@ -54,8 +54,9 @@ class StudyHost:
                'default_mode':self.setup_mode,'conditions':[row['condition'] for row in self.config['order']],
                'default_scenario':self.config['order'][0]['scenario_id'],
                'custom_meal_supported':True,
-               'experiment_setup_version':3,
+               'experiment_setup_version':4,
                'sample_review_mode':configuration.get('sample_review_mode','automatic' if self.setup_mode=='webcam' else 'manual'),
+               'surface_changes_enabled':configuration.get('surface_changes_enabled', False),
                'participant_orders':{key:[row['condition'] for row in value] for key,value in self.config.get('participant_orders',{}).items()},
                'scenario_details':{key:dict(name=value.get('name',key),foods=value['components'],target_allergen=value['target_allergen'],food_truth=value.get('food_truth',{}),sensor_plan=value.get('sensor_plan'),seed=value.get('seed',7)) for key,value in configuration['scenarios'].items()}}
         preview_context=None
@@ -77,7 +78,7 @@ class StudyHost:
             images={} if live else {'participant/frame.png':png(participant_image(self.session))}
             if self.session.runtime:
                 if live:
-                    preview_context=(self.session.runtime,deepcopy(participant_markers(self.session,'B')),participant['spatial_context'],correction)
+                    preview_context=(self.session.runtime,deepcopy(participant_markers(self.session,'B')),participant['spatial_context'],correction,self.session.surface_view())
                 else:
                     images['researcher/frame.png']=png(self.session.runtime.research_image())
                     if correction:
@@ -95,7 +96,7 @@ class StudyHost:
             views={condition:deepcopy(participant) for condition in ('A','B')}
             research={'live_preview':bool(self.setup_camera),
                       'camera_diagnostics':dict(camera=self.setup_camera.metadata()) if self.setup_camera else None};images={}
-            if self.setup_preview:preview_context=(self.setup_preview,[],False,None)
+            if self.setup_preview:preview_context=(self.setup_preview,[],False,None,None)
         research.update(setup=setup,error=self.error,busy=self.busy,revision=self.revision)
         research['action_feedback']=deepcopy(self.action_feedback)
         if preview_context:
@@ -135,15 +136,15 @@ class StudyHost:
             started=time.monotonic()
             with self.lock:context=self.preview_context
             if context:
-                runtime,markers,show_spatial_context,correction=context
+                runtime,markers,show_spatial_context,correction,surfaces=context
                 packet=runtime.source.latest()
-                key=(id(runtime),packet.frame.index if packet else -1,self.revision)
+                key=(id(runtime),packet.frame.index if packet else -1,self.revision,id(surfaces))
                 if key!=last:
                     try:
                         raw=packet.frame.image.copy() if packet else runtime.frame.image.copy()
-                        spatial=spatial_context_image(raw,runtime.components,markers) if hasattr(runtime,'components') else raw
+                        spatial=spatial_context_image(raw,runtime.components,markers,surfaces) if hasattr(runtime,'components') else raw
                         image=spatial if show_spatial_context else raw
-                        research=runtime.research_image()
+                        research=runtime.research_image(surfaces=surfaces) if surfaces is not None and not correction else runtime.research_image()
                         if correction:
                             from .completed_sample_review import correction_image
                             research=correction_image(correction)
@@ -160,7 +161,7 @@ class StudyHost:
                         with self.lock:
                             # A just-prepared trial must never inherit the previous
                             # condition's spatial markers or camera images.
-                            if self.preview_context and self.preview_context[0] is runtime:
+                            if self.preview_context is context:
                                 self.images.update(encoded)
                                 now=time.monotonic()
                                 if self.preview_started is None:self.preview_started=now
@@ -217,6 +218,7 @@ class StudyHost:
         if not s: raise ValueError('Researcher must create a session first')
         if command=='prepare':s.prepare_trial()
         elif command=='begin':s.begin()
+        elif command=='surface_changes':s.set_surface_changes(data.get('enabled'))
         elif command=='sample_start':s.sample_start(actor)
         elif command=='sample_complete':
             s.sample_complete();remember_automatic(s.runtime.sampler)
@@ -280,6 +282,7 @@ class StudyHost:
                         if self.session and self.session.runtime and self.session.trial.phase in {'PREPARING','SAMPLING'}:
                             before=self.session.runtime.frame.index
                             self.session.runtime.tick()
+                            self.session.observe_surfaces()
                             # Publish after each tracked frame, independent of video FPS.
                             if self.session.runtime.frame.index!=before or getattr(self.session.runtime,'live_preview',False):self.publish()
                         elif self.setup_preview:self.publish()
@@ -316,6 +319,7 @@ class StudyHost:
                             'sample_override':'Sample association updated.',
                             'sample_correction_open':'Editing the captured sample. Changes update the existing result without another measurement.',
                             'sample_correction_close':'Sample correction closed.',
+                            'surface_changes':'Surface appearance visualization updated.',
                             'finish':'Sampling finished. The participant can now make their decision.'}
                         keys={97:'Masks accepted. Waiting for tracking.',112:'Tracking pause/resume updated.',
                               13:'Region saved.',120:'Drawing cancelled.',9:'Selected food changed.'}

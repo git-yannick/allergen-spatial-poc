@@ -33,7 +33,7 @@ def presentation_condition(session, override=None):
 
 
 def participant_state(session, view=None):
-    wording=session.record.config['wording']
+    wording={key:value for key,value in session.record.config['wording'].items() if key not in {'target','notice'}}
     trial=session.trial
     if not trial:
         return {'phase':'WAITING','wording':wording,'history':[],'latest':None,'available':False,'can_finish':False}
@@ -45,7 +45,7 @@ def participant_state(session, view=None):
     control=('finish' if runtime.sampler.state=='SAMPLING_STARTED' else 'processing') if pending else 'start'
     # No trial object, technical IDs, ground truth, error plans or researcher
     # diagnostics cross this boundary. B additionally gets food names/colors.
-    state={'phase':trial.phase,'wording':wording,'target_allergen':trial.target_allergen,
+    state={'phase':trial.phase,'wording':wording,
             'live_preview':bool(getattr(session.runtime,'live_preview',False)),
             'history':history,'latest':history[-1]['result'] if history else None,
             'sample_control':control,
@@ -56,6 +56,7 @@ def participant_state(session, view=None):
             'spatial_context':condition=='B',
             'evidence_samples':[s.sample_id for s in completed_samples(session) if s.x is not None and s.after_frame_reference] if condition=='B' else []}
     if condition=='B' and runtime:
+        state['surface_changes_enabled'] = bool(trial.surface_changes_enabled)
         state['food_legend']=[dict(label=c.label,color=component_color(c)) for c in runtime.components]
         state['sample_foods']=[dict(sample_id=s.sample_id,label=s.food_component_label if s.food_component_id!='UNKNOWN' else None,
                                   location_status=sample_location_status(s)) for s in participant_samples(session)]
@@ -127,13 +128,20 @@ def neutral_component_regions(image, components):
     return output
 
 
-def spatial_context_image(image, components, markers):
-    output=labelled_component_regions(image,components)
+def spatial_context_image(image, components, markers, surfaces=None):
+    avoid = None
+    if surfaces is not None:
+        from .surface_changes import visible_surface_masks, hatch_surfaces
+        masks=visible_surface_masks(image,surfaces,components)
+        if masks:
+            image=hatch_surfaces(image,masks)
+            avoid=np.logical_or.reduce(masks)
+    output=labelled_component_regions(image,components,avoid)
     for marker in markers:draw_marker(output,marker['point'],marker['sample_id'],marker['result'])
     return output
 
 
-def labelled_component_regions(image, components):
+def labelled_component_regions(image, components, avoid=None):
     """Stable categorical food colors and names, independent of sensor truth."""
     output=image.copy()
     for component in components:
@@ -151,6 +159,11 @@ def labelled_component_regions(image, components):
         (tw,th),base=cv2.getTextSize(text,cv2.FONT_HERSHEY_SIMPLEX,scale,1)
         if tw>image.shape[1]-16:
             scale*=max(.1,(image.shape[1]-16)/tw);(tw,th),base=cv2.getTextSize(text,cv2.FONT_HERSHEY_SIMPLEX,scale,1)
+        if avoid is not None:
+            occupied=cv2.dilate(avoid.astype('uint8'),np.ones((2*(th+base+8)+1,2*(tw//2+8)+1),'uint8')).astype(bool)
+            free=mask & ~occupied
+            if free.any():
+                fy,fx=np.nonzero(free);nearest=int(np.argmin((fx-xs.mean())**2+(fy-ys.mean())**2));x,y=int(fx[nearest]),int(fy[nearest])
         left=max(1,min(x-tw//2-5,image.shape[1]-tw-11));top=max(1,min(y-th//2-4,image.shape[0]-th-base-10))
         cv2.rectangle(output,(left,top),(left+tw+10,top+th+base+8),(32,37,44),-1)
         cv2.rectangle(output,(left,top),(left+3,top+th+base+8),bgr,-1)
@@ -162,7 +175,7 @@ def participant_image(session, view=None):
     if not session.runtime: return np.full((360,640,3),35,'uint8')
     image=getattr(session.runtime,'participant_background',session.runtime.frame.image).copy()
     if session.trial and presentation_condition(session,view)=='B':
-        image=spatial_context_image(image,session.runtime.components,participant_markers(session,view))
+        image=spatial_context_image(image,session.runtime.components,participant_markers(session,view),session.surface_view())
     return image
 
 
@@ -211,6 +224,7 @@ def researcher_state(session):
             'sample_review':session.sample_correction.state() if session.sample_correction else sample_review_state(runtime.sampler) if runtime else None,
             'sample_correction':bool(session.sample_correction),
             'sample_review_mode':session.record.config.get('sample_review_mode','manual'),
+            'surface_changes':session.surface_monitor.state() if session.surface_monitor else dict(enabled=False),
             'sample_history':[dict(sample_id=s.sample_id,label=s.food_component_label,position=[s.x,s.y] if s.x is not None else None,
                 result=s.sensor_result,automatic=s.review_decision=='automatic',corrected=s.researcher_corrected,
                 location_status=sample_location_status(s)) for s in completed_samples(session)],

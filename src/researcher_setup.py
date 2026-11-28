@@ -8,6 +8,9 @@ def meal_configuration(config, scenario_id, data, mode):
     review=data.get('sample_review_mode',result.get('sample_review_mode','automatic' if mode=='webcam' else 'manual'))
     if review not in {'automatic','manual'}:raise ValueError('Choose automatic completion or manual researcher confirmation')
     result['sample_review_mode']=review
+    surface = data.get('surface_changes_enabled', result.get('surface_changes_enabled', False))
+    if type(surface) is not bool: raise ValueError('Surface visualization must be true or false')
+    result['surface_changes_enabled'] = surface
     if not {'components','meal_name','food_truth','target_allergen','sensor_plan','sensor_seed'} & data.keys():return result
     scenario=result['scenarios'][scenario_id]
     labels=data.get('components',scenario['components'])

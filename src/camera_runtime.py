@@ -368,7 +368,7 @@ class CameraRuntime:
         if component is None: raise ValueError('Click within exactly one captured AFTER component')
         return self.sampler.manual_select(component.component_id, (x, y))
 
-    def research_image(self):
+    def research_image(self, surfaces=None):
         p = self.sampler.pending
         if p and p.after:
             frame, components = p.after.frame, p.after.components
@@ -378,6 +378,9 @@ class CameraRuntime:
             result = self.worker.latest()
             components = list(result.components) if result else []
             frame = self.frame
+            if surfaces is not None:
+                from .surface_changes import hatch_surfaces, visible_surface_masks
+                frame = Frame(hatch_surfaces(frame.image, visible_surface_masks(frame.image,surfaces,components)),frame.index,frame.timestamp)
         # Normal researcher images identify foods by name; internal object IDs
         # remain available in Advanced / Diagnostics rather than on the meal.
         image = reviewed_overlay(frame, components)

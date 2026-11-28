@@ -75,6 +75,8 @@ Enter the participant ID, choose A/B, define the food-region labels/count and si
 
 Sample association now uses synchronized tracked RGB/masks and distinguishes food identity from an uncertain precise location. The [sample-association validation](docs/SAMPLE_ASSOCIATION_VALIDATION.md) includes reproducible offline replay commands, the latest meal comparison and controls from another recording; it reuses cached predictions without model inference.
 
+The researcher can optionally enable **Show possible surface changes**. B then adds neutral hatching for persistent local appearance changes, with a side legend explaining food colors, green/red/yellow sample markers and hatching. The feature starts off and provides no testing recommendation. See [surface visualization and validation](docs/SURFACE_CHANGE_VISUALIZATION.md).
+
 ## Documentation
 
 - [Project overview — authoritative architecture](docs/PROJECT_OVERVIEW.md)
@@ -82,6 +84,7 @@ Sample association now uses synchronized tracked RGB/masks and distinguishes foo
 - [Researcher workflow — guided automatic food initialization, participant link and trial controls](docs/RESEARCHER_WORKFLOW.md)
 - [Participant UI — shared A/B layout, sampling controls and screenshots](docs/PARTICIPANT_UI.md)
 - [Sample association — current detector, cached replay, real-meal results and limits](docs/SAMPLE_ASSOCIATION_VALIDATION.md)
+- [Surface visualization — optional researcher toggle, image legend and evidence logs](docs/SURFACE_CHANGE_VISUALIZATION.md)
 - [Next sample-association improvements — rice/spinach/kimchi evidence and ordered evaluation plan](docs/SAMPLE_ASSOCIATION_IMPROVEMENT_PLAN.md)
 - [SAM 2 — current tracking implementation, setup, review, and corrections](docs/SAM2_TRACKING.md)
 - [Tracking optimization — measured study preset and short-run commands](docs/SAM2_OPTIMIZATION.md)

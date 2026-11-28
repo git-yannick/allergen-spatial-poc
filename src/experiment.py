@@ -49,6 +49,8 @@ def load_study(path):
     config['config_sha256'] = hashlib.sha256(path.read_bytes()).hexdigest()
     config['output_dir'] = str((path.parent/config.get('output_dir', '../results/study')).resolve())
     config['wording'] = {**WORDING, **config.get('wording', {})}
+    if type(config.get('surface_changes_enabled', False)) is not bool:
+        raise ValueError('surface_changes_enabled must be boolean')
     if any(not isinstance(v, str) or not v.strip() for v in config['wording'].values()):
         raise ValueError('Participant wording must contain nonempty strings')
     scenarios = config.get('scenarios')
@@ -131,6 +133,7 @@ class Trial:
     final_decision: str | None = None
     final: dict | None = None
     sample_timings: dict = field(default_factory=dict)
+    surface_changes_enabled: bool = False
 
 
 @dataclass
@@ -179,6 +182,7 @@ class StudySession:
         self.runtime_factory, self.clock = runtime_factory or create_runtime, clock
         self.runtime = self.logger = self.trial = None
         self.sample_correction = None
+        self.surface_monitor = None
         self._started = None
         self.save()
         self.event('session_created')
@@ -197,6 +201,7 @@ class StudySession:
         self.runtime_factory, self.clock = runtime_factory or create_runtime, clock
         self.runtime = self.logger = self.trial = None
         self.sample_correction = None
+        self.surface_monitor = None
         self._started = None
         # Vision memory cannot be reconstructed safely mid-manipulation. Preserve
         # the interrupted attempt, then let the researcher retry that order entry.
@@ -241,6 +246,7 @@ class StudySession:
         self.sample_correction = None
         if self.trial and self.trial.phase not in {'COMPLETE', 'CANCELLED', 'INTERRUPTED'}:
             raise ValueError('Finish or cancel the current trial before advancing')
+        if self.surface_monitor: self.surface_monitor.close(); self.surface_monitor = None
         if self.runtime: self.runtime.close(); self.runtime = None
         index = self.record.next_order_index
         if index >= len(self.record.order): raise ValueError('Configured session is complete')
@@ -248,12 +254,55 @@ class StudySession:
         scenario = deepcopy(self.record.config['scenarios'][row['scenario_id']])
         self.logger = TrialLogger(self.path/'trials', self.record.config, {'mode':self.record.mode})
         self.trial = Trial(self.logger.trial_id, row['scenario_id'], row['condition'], scenario['target_allergen'], scenario, index, self.record.mode)
+        self.trial.surface_changes_enabled = self.record.config.get('surface_changes_enabled', False)
         self.record.trials.append({'trial_id':self.trial.trial_id, 'path':str(self.logger.path.relative_to(self.path)), 'phase':'PREPARING'})
         self._started = None
         self._save_trial()
         self.runtime = self.runtime_factory(self.record.mode, scenario, scenario_sensor(scenario), self.logger)
+        from .surface_changes import SurfaceChangeMonitor
+        self.surface_monitor = SurfaceChangeMonitor(self.logger)
+        self.surface_monitor.set_enabled(self.trial.surface_changes_enabled)
         self.action('trial_prepared', 'researcher')
         return self.trial
+
+    def set_surface_changes(self, enabled):
+        if type(enabled) is not bool: raise ValueError('Surface visualization must be true or false')
+        if not self.trial or self.trial.phase not in {'PREPARING','SAMPLING'}:
+            raise ValueError('Surface visualization can be changed during setup or sampling')
+        previous = self.trial.surface_changes_enabled
+        self.surface_monitor.set_enabled(enabled)
+        self.trial.surface_changes_enabled = enabled
+        self.action('surface_visualization_setting', previous=previous, enabled=enabled)
+        self._save_trial()
+
+    def observe_surfaces(self):
+        if not self.surface_monitor or not self.runtime: return
+        runtime = self.runtime
+        valid = bool(runtime.ready and self.trial.phase in {'PREPARING','SAMPLING'})
+        reference_key = getattr(runtime, 'correction_number', 0)
+        source_age = 0.
+        if getattr(runtime, 'live_preview', False) and getattr(runtime, 'worker', None):
+            result = runtime.worker.latest()
+            if result is None:
+                self.surface_monitor.poll(); return
+            frame, components = result.packet.frame, list(result.components)
+            source_age = time.monotonic()-result.packet.captured_monotonic
+            valid &= bool(runtime.source.healthy and not runtime.review)
+        else:
+            frame, components = runtime.frame, runtime.components
+            if hasattr(runtime, 'participant_background'):
+                # Internal dry-run sampling patches are intentionally invisible
+                # to participants and must not create a new visible cue.
+                from .models import Frame
+                frame = Frame(runtime.participant_background, frame.index, frame.timestamp)
+        try:self.surface_monitor.observe(frame, components, valid, reference_key, source_age)
+        except Exception as exc:
+            self.surface_monitor.view = None
+            self.surface_monitor.error = f'{type(exc).__name__}: {exc}'
+            self.logger.event('surface_observation_error', error=self.surface_monitor.error)
+
+    def surface_view(self):
+        return self.surface_monitor.view if self.surface_monitor and self.trial and self.trial.surface_changes_enabled else None
 
     def action(self, action, actor='researcher', **fields):
         if self.logger:
@@ -375,7 +424,10 @@ class StudySession:
 
     def close(self):
         try:
-            if self.runtime:self.runtime.close()
+            try:
+                if self.surface_monitor:self.surface_monitor.close()
+            finally:
+                if self.runtime:self.runtime.close()
         finally:
             self.runtime=None
             if getattr(self, '_lock', None):

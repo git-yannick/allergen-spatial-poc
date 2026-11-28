@@ -94,6 +94,8 @@ Researcher manual association uses the frozen AFTER view while participant previ
 
 The [participant presentation](PARTICIPANT_UI.md) shows no spatial area in A. B shows the RGB feed with distinct stable colors, food names and completed sample markers where location is available. An identified food with uncertain location receives a normal simulated result and “location uncertain”, without an invented point. Internal capture/tracking/logging stay active in both conditions. Contamination truth, ROI and technical diagnostics remain researcher-only. See [sample-association validation](SAMPLE_ASSOCIATION_VALIDATION.md) for the detector changes and replay commands.
 
+The optional [surface visualization](SURFACE_CHANGE_VISUALIZATION.md) adds neutral, descriptive hatching and a side legend. A separate bounded CPU worker observes existing synchronized tracking frames at most twice per second. It adds no ML inference, optical flow, sensor calls or testing recommendation. The researcher switch starts off, records its trial setting, and establishes a fresh stable reference when enabled. RGB/mask checks suppress stale/occluded display locations; mask/sample review views retain their own captured evidence.
+
 Camera IDs increase across reopen. `Frame.timestamp` is elapsed monotonic capture time rather than index / nominal FPS. Packets also carry monotonic and Unix wall capture timestamps. OpenCV supplies read-completion time, not hardware exposure time. Every tracking result records source ID/time, operation, inference start/end and publication times. Latency is publication minus source capture; age is current time minus source capture.
 
 ## Logs and optional recording

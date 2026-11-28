@@ -176,12 +176,12 @@ def validate(args):
         if host.queue.unfinished_tasks or host.error:raise RuntimeError(host.error or 'Study action timed out')
     def check_view():
         data=page.evaluate("""(()=>{let meal=document.getElementById('meal'),r=meal?.getBoundingClientRect(),
-          start=document.querySelector('.participant-sampling')?.getBoundingClientRect(),end=document.querySelector('.participant-notice')?.getBoundingClientRect();return {
+          start=document.querySelector('.participant-sampling')?.getBoundingClientRect(),end=document.querySelector('#finish-trial')?.getBoundingClientRect();return {
           text:document.getElementById('root').innerText,hasProgress:!!document.querySelector('progress,meter,[role=progressbar]'),
           evidence:!!document.querySelector('.evidence'),rows:[...document.querySelectorAll('#sample-history li[data-sample-id]')].map(x=>Number(x.dataset.sampleId)),
           overflow:document.documentElement.scrollWidth>innerWidth||document.documentElement.scrollHeight>innerHeight,
           camera:!!meal,spatial:!!state.spatial_context,figure:!!document.querySelector('.participant-meal'),
-          sensorText:[...document.querySelectorAll('.participant-sampling,#participant-latest,.participant-history,#finish-trial,.participant-notice')].map(e=>e.innerText),
+          sensorText:[...document.querySelectorAll('.participant-sampling,#participant-latest,.participant-history,#finish-trial')].map(e=>e.innerText),
           sensorStyles:['#sample-control','#participant-latest','.participant-history','#finish-trial','.participant-help','#latest-result'].map(s=>{let c=getComputedStyle(document.querySelector(s));return ['width','height','font-family','font-size','font-weight','line-height','color','background-color','border-color','border-width','border-radius','padding','margin'].map(p=>c.getPropertyValue(p))}),
           frameRequests:performance.getEntriesByType('resource').filter(e=>new URL(e.name).pathname.startsWith('/participant/frame')).length,
           sensorRect:start&&end?{x:start.x,y:start.y,width:start.width,height:end.bottom-start.y}:null,

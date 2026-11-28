@@ -1,6 +1,6 @@
 # Participant interface
 
-One participant page serves recorded video, practice input and the live webcam study. A shows sensor results only. B adds the live meal, distinct food colors, visible food names and completed sample markers. Internal camera/tracking/sampling remain active in both conditions. The target allergen, simulated-sensor notice, decision and confidence flow remain shared.
+One participant page serves recorded video, practice input and the live webcam study. A shows sensor results only. B adds the live meal, distinct food colors, visible food names and completed sample markers. Internal camera/tracking/sampling remain active in both conditions. Both share the decision and confidence flow. The target-allergen heading and simulation notice are omitted from both participant views, including the image legend. Target-allergen configuration and simulation/audit information remain in the researcher interface and trial data.
 
 ## Start
 
@@ -13,9 +13,11 @@ Use the researcher setup to define the experiment and reviewed meal masks, start
 
 ## Visible spatial context
 
-B shows the original RGB image with semi-transparent categorical masks. Each stable component ID receives a stable food color, independent of contamination, sensor outcome and tracking confidence. Names appear directly on the regions in contrast-backed labels. A matching HTML legend gives the exact configured names, including Unicode labels, below the image. B also includes the food label in sample history/latest-sample text; unresolved associations read Unassigned. Internal IDs, thresholds, contamination truth, error schedules and diagnostics are not exposed.
+B shows the original RGB image with semi-transparent categorical masks. Each stable component ID receives a stable food color, independent of contamination, sensor outcome and tracking confidence. Names appear directly on the regions in contrast-backed labels. The side legend gives the exact configured names, including Unicode labels, and explains green/red/yellow sample markers and optional surface hatching. On narrow screens it moves below the image. B also includes the food label in sample history/latest-sample text; unresolved associations read Unassigned. Internal IDs, thresholds, contamination truth, error schedules and diagnostics are not exposed.
 
 Food colors distinguish foods and have no allergen/safety meaning. Red/green/yellow numbered markers and result cards still describe the simulated measurement. They do not recolor entire components by sensor result.
+
+The researcher's **Show possible surface changes** switch enables neutral hatching labelled **Possible surface change**, with no recommendation or notification. It does not affect samples or sensor results and is not cleared by taking a sample. The feature is optional/default-off and records its trial setting and evidence separately. See [surface visualization](SURFACE_CHANGE_VISUALIZATION.md).
 
 A contains no camera element, food legend, food labels or frame requests. The fixed A-view token cannot fetch the camera image. Both links share one session, sampling controller and result history, and do not double-draw results.
 
@@ -44,5 +46,7 @@ Corrections cannot substitute later tracking masks for the historical evidence. 
 The optional Chrome tests cover food names/legend/colors, A's missing spatial DOM, automatic results, an unresolved sample that permits the next measurement, and a late correction while a new sample is active. Unit tests also cover correction after later measurements, sensor replay without RNG/cursor changes, cached-mask use despite a later lost mask, invalid correction points, and duplicate Finish requests. Existing manual-mode regressions remain exercised explicitly.
 
 Initial UI validation on 2026-11-27 completed with **290 passed**; the automatic-mode headless demo completed two A/B trials with four samples and a successful export. After the association update, `RUN_RESEARCHER_BROWSER_TESTS=1 .venv/bin/python -m pytest -q` completed with **312 passed**. These checks use fixtures/cached evidence; a new live camera session remains to be tested.
+
+The optional surface-cue/side-legend update on 2026-11-28 passed **330 tests**, including the actual detector and toggle in Chrome. See [surface validation and limitations](SURFACE_CHANGE_VISUALIZATION.md); a real cutting sequence remains to be evaluated.
 
 `results/participant_auto_ui_validation/` contains model-free browser screenshots and `cached_real_meal_labels.png`, rendered from saved RGB/masks without new ML inference. `04_food_identified_location_uncertain.png` shows automatic release with a known food and uncertain location. These are workflow checks; the separate [sample-association validation](SAMPLE_ASSOCIATION_VALIDATION.md) reports the real-meal replay and remaining recognition limits.
