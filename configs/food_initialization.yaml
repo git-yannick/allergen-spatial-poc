@@ -1,0 +1,6 @@
+# Frozen-frame recognition only. No private video or reviewed masks required.
+device: auto
+model:
+  cache_dir: ../.cache/huggingface
+  local_files_only: true
+# Other detector/model settings and pinned revisions come from src/config.py.

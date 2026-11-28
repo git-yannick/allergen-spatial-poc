@@ -1,3 +1,5 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # Fixed ROI CUTIE benchmark
 
 **ADOPT FIXED ROI**. Best qualifying ROI: **B_10**.
@@ -84,7 +86,7 @@ FINAL RECOMMENDATION: ADOPT FIXED ROI
 
 System-wide swap counters changed by 464.03 MiB in / 623.81 MiB out across valid measurement windows; this is not process attribution. M1 temperature/frequency and background application load were not controlled. All valid repetitions are kept. One known test-housekeeping overlap was archived separately and replaced by an isolated run; see `timing_exclusion_plan.json`/`timing_exclusions.json`.
 This fixed ROI is validated for the two existing lunch clips and the assumed fixed study camera, not arbitrary future movement. The full input width is retained. A researcher must verify the workspace for a different camera/setup; there is no runtime detection or dynamic following.
-Commands and configuration: [`benchmarks/CUTIE_ROI.md`](../benchmarks/CUTIE_ROI.md). JSON/CSVs: `results/cutie_roi/results.json`, `timings.csv`, `quality.csv`, `quality_frames.csv`, `decision.csv`. Optional selected setup: `results/cutie_roi/best_roi.yaml`; use it with the existing Cutie CLI `--roi-config` and a fresh output root.
+Commands and configuration: [`benchmarks/CUTIE_ROI.md`](../../benchmarks/CUTIE_ROI.md). JSON/CSVs: `results/cutie_roi/results.json`, `timings.csv`, `quality.csv`, `quality_frames.csv`, `decision.csv`. Optional selected setup: `results/cutie_roi/best_roi.yaml`; use it with the existing Cutie CLI `--roi-config` and a fresh output root.
 Single comparison video: `results/cutie_roi/full_vs_best_roi.mp4`, with the selected ROI boundary on the full-frame reference. Both panels use full-frame RGB, semantic masks, IDs and source frame numbers. No inference runs during rendering.
 
 Integrity: 60 valid physical runs; zero CPU fallback; runtime config identical; 11,520 final component masks match profile captures exactly. All unrelated pre-existing files, checkpoint and upstream CUTIE source are preserved.

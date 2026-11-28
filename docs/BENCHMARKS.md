@@ -1,5 +1,7 @@
 # Benchmarking and optical-flow baseline
 
+These optional dataset/temporal benchmarks are separate from live-study setup. For a new researcher running the camera experiment, use [Getting started](GETTING_STARTED.md).
+
 **Supporting validation tooling.** Static evaluation uses Grounding DINO plus SAM image masks. Temporal evaluation and `tools.test_video` use the legacy optical-flow baseline, even if an application config specifies SAM 2. They do not evaluate the preferred SAM 2 video predictor. For that workflow, see [SAM2_TRACKING.md](SAM2_TRACKING.md); architecture is documented in [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
 
 Commands run from the repository root. Preparation can download datasets, and benchmark cache misses can run ML; standalone rendering does not run segmentation. This guide contains operating instructions, not a new validation report.

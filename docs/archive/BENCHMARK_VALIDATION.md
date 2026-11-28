@@ -1,6 +1,8 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # Automated benchmark implementation and validation
 
-> **HISTORICAL — benchmark implementation-stage validation.** The counts and measurements below describe the recorded FoodSeg103/image-segmentation and legacy optical-flow runs, not SAM 2 video accuracy or the latest test suite. Current instructions: [BENCHMARKS.md](BENCHMARKS.md). Architecture: [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md).
+> **HISTORICAL — benchmark implementation-stage validation.** The counts and measurements below describe the recorded FoodSeg103/image-segmentation and legacy optical-flow runs, not SAM 2 video accuracy or the latest test suite. Current instructions: [BENCHMARKS.md](../BENCHMARKS.md). Architecture: [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md).
 
 This extension preserves the original interactive prototype and wraps its existing pretrained segmentation and OpenCV tracking implementations. No new learned model or custom training was introduced.
 
@@ -65,7 +67,7 @@ Synthetic transformations are known image geometry and a neutral artificial occl
 
 The final automated suite contains **39 passing tests**, including the original 22 tests. The 17 benchmark tests cover label/class-mask extraction, maintained validation-only loader calls, MP4 generation/padding, explicit mask alignment, exact IoU/Dice values, same-class unions, strict semantic matching, failed-case aggregation, cache-key sensitivity/round trips/corruption, prediction-before-GT ordering, deterministic transforms, the existing tracker/cache, full temporal evaluation, the local BenchSeg format, and actionable CLI configuration errors. Large models are not loaded by these tests.
 
-BenchSeg's official download redirected to Microsoft authentication. Its publicly inspectable evaluator establishes nonzero-pixel binary foreground masks and frame naming, but does not establish ingredient semantics or persistent instance identities. Accessible documentation did not establish dataset licensing terms. The implemented local adapter was tested with format fixtures only. Actual BenchSeg videos were not downloaded or evaluated. See [BENCHSEG.md](BENCHSEG.md) for placement/access details. Windows/Linux desktop behavior and CUDA inference were not validated here.
+BenchSeg's official download redirected to Microsoft authentication. Its publicly inspectable evaluator establishes nonzero-pixel binary foreground masks and frame naming, but does not establish ingredient semantics or persistent instance identities. Accessible documentation did not establish dataset licensing terms. The implemented local adapter was tested with format fixtures only. Actual BenchSeg videos were not downloaded or evaluated. See [BENCHSEG.md](../BENCHSEG.md) for placement/access details. Windows/Linux desktop behavior and CUDA inference were not validated here.
 
 ## Files
 

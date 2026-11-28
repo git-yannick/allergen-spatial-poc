@@ -1,4 +1,4 @@
-# Live meal scenario; existing pilot order and simulated sensor schedule preserved.
+# Editable live-study template. Define the actual meal in the researcher page.
 version: 1
 sample_review_mode: automatic
 surface_changes_enabled: false
@@ -39,6 +39,5 @@ scenarios:
       - 60
     - - 220
       - 60
-    tracking_config: lunch_sam2_study.yaml
     name: Rice, water spinach, tofu and kimchi
-    initialization_config: lunch_sam2_study.yaml
+    initialization_config: food_initialization.yaml

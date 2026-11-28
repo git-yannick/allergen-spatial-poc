@@ -1,4 +1,6 @@
-> **HISTORICAL — initial prototype handoff (2026-11-08).** This document records the earlier optical-flow/sampling architecture, pre-Git status, and validation at that stage. Its paths, defaults, and test counts are historical. Current architecture: [PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md). Current preferred tracker: [SAM2_TRACKING.md](docs/SAM2_TRACKING.md).
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
+> **HISTORICAL — initial prototype handoff (2026-11-08).** This document records the earlier optical-flow/sampling architecture, pre-Git status, and validation at that stage. Its paths, defaults, and test counts are historical. Current architecture: [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md). The historical recorded-video path is documented in [SAM2_TRACKING.md](../SAM2_TRACKING.md).
 
 **Agent handoff — repeated food sampling research prototype**
 
@@ -6,13 +8,13 @@ Prepared on 2026-11-08. This report describes the implementation and validation 
 
 **Project location and status**
 
-The implemented project is `/Users/yannick/projects/allergene-spatial-poc`.
+The implemented project is `/path/to/allergen-spatial-poc`.
 
-The similarly named `/Users/yannick/projects/allergen_vision_poc` is an older, separate project. It was inspected and one of its existing meal photographs was used read-only to check pretrained inference. Its source code and data were not modified or copied into the new project.
+The similarly named `/path/to/earlier-prototype` is an older, separate project. It was inspected and one of its existing meal photographs was used read-only to check pretrained inference. Its source code and data were not modified or copied into the new project.
 
 The new directory was initially empty. It now contains a working Python/OpenCV desktop prototype, configurations, documentation, synthetic input generation, model-free tests, and generated trial artifacts. Its `.venv` has the base dependencies, pretrained-model dependencies, pytest, and an editable package installation. Public model weights are cached locally. There is no `.git` directory in the new project; no commit, PR, or deployment was created. No application process was intentionally left running.
 
-Read `README.md` for operating instructions and `VALIDATION.md` for the validation record. The original request is also available locally at `/Users/yannick/.codex/attachments/40bc2540-8041-44f2-af95-942beda50499/Pasted text.txt`.
+Read `README.md` for operating instructions and `VALIDATION.md` for the validation record. The original request was supplied separately and is not needed to install the current study.
 
 **Research objective and rules to preserve**
 
@@ -94,7 +96,7 @@ Change detection estimates background translation outside the sampled region and
 Use the existing environment from the project directory:
 
 ```bash
-cd /Users/yannick/projects/allergene-spatial-poc
+cd /path/to/allergen-spatial-poc
 
 # Interactive synthetic experiment; no model load or download
 .venv/bin/python -m src.app --demo --config configs/demo.yaml
@@ -141,7 +143,7 @@ Useful verified artifacts from this implementation session:
 
 - `outputs/demo/trial_005/`: final scripted demo with three completed samples and inspected exports.
 - `outputs/demo/trial_005/change_preview.png`: completed visual-change example.
-- `docs/demo-change.png`: copy of that synthetic preview, referenced by the README.
+- `docs/archive/demo-change.png`: copy of that synthetic preview, referenced by the README.
 - `outputs/pretrained_final/trial_001/`: final integrated app's real pretrained inference on MPS.
 - `outputs/trial_002/`: earlier CPU pretrained proposal check.
 
@@ -161,7 +163,7 @@ The deterministic scripted experiment produced:
 
 Crucially, the second sample's after mask is explicitly corrected using synthetic fixture data. That action is labeled in the log. This validates pipeline behavior and does not measure automatic tracking accuracy.
 
-Real-model checks used `/Users/yannick/projects/allergen_vision_poc/data/sample_images/meal.png`, containing pasta, green beans, and an omelette. The CPU check with those visible candidates produced eight proposals, including wrong/overlapping classifications. The integrated MPS check also completed detector and SAM inference without CPU fallback. An earlier MPS check using absent labels chicken/rice/broccoli returned zero proposals. None of these checks establishes food-segmentation accuracy on arbitrary meals.
+Real-model checks used `/path/to/earlier-prototype/data/sample_images/meal.png`, containing pasta, green beans, and an omelette. The CPU check with those visible candidates produced eight proposals, including wrong/overlapping classifications. The integrated MPS check also completed detector and SAM inference without CPU fallback. An earlier MPS check using absent labels chicken/rice/broccoli returned zero proposals. None of these checks establishes food-segmentation accuracy on arbitrary meals.
 
 The native OpenCV window displayed and shut down successfully outside the macOS execution sandbox. Inside that sandbox, its initial launch was terminated before a window opened. This is a display-environment constraint; headless tests/demo ran successfully there. Automated handler tests cover input routing, but a human usability test has not been performed. CUDA and Windows/Linux desktop operation have not been tested.
 

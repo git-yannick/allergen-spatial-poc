@@ -1,3 +1,5 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # External USB camera validation
 
 Validated on 2026-11-27 on the current MacBook, using OpenCV 4.14.0 and the existing camera/study runtime.

@@ -128,7 +128,7 @@ def report(root,path):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output',type=Path,default=Path('results/cutie_resolution'))
-    parser.add_argument('--report',type=Path,default=Path('docs/CUTIE_RESOLUTION_SWEEP.md'))
+    parser.add_argument('--report',type=Path,default=Path('docs/archive/CUTIE_RESOLUTION_SWEEP.md'))
     args=parser.parse_args();report(args.output,args.report)
 
 

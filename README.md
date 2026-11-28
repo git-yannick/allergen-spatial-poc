@@ -1,109 +1,74 @@
-# Food-tracking research prototype
+# Food sampling study
 
-An offline HCI research prototype for repeated food-allergen sampling. The current goal is reliable recognition and continuous tracking of visible food components. Sensor results are simulated; RGB cannot determine allergen content or food safety.
+A local HCI research application for repeated food-allergen sampling. Researchers define the meal, review initial masks, and run either **A: sensor results only** or **B: camera, food masks and spatial sample history**.
 
-## Current vision pipeline
+The current live application uses **CUTIE-Small on Apple Silicon / PyTorch MPS**. Grounding DINO and SAM2 propose masks on the frozen initialization image; continuous tracking and sample analysis reuse the accepted masks. Sensor results are simulated according to the researcher's contamination and error settings. The participant interface omits the target-allergen heading and simulation notice.
 
-Known food labels → Grounding DINO detection → SAM image masks → one-time researcher review → **official SAM 2 video tracking** → stable semantic component IDs → annotated MP4.
+## Start here
 
-SAM 2 is the preferred continuous tracker and the default in `tools.track_food`. Optical flow remains a **legacy baseline / explicit fallback**. MealState, before/after change analysis, and sample-origin inference are **experimental secondary subsystems**. Benchmarks, synthetic tests, validation tools, simulated sensing, and logging support the research.
-
-## Quick start
-
-Run from this repository with Python 3.10–3.12 (previously validated with Python 3.12 on Apple Silicon macOS):
+Live tracking requires **an Apple Silicon Mac, native Python 3.12, Git, and a camera**. The validated machine is an M1 MacBook with 16 GB unified memory. A webcam or UVC USB camera works through OpenCV. Use a browser and a second display for the participant. Other hardware is not validated for live tracking.
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements-ml.txt
-SAM2_BUILD_CUDA=0 python -m pip install --no-build-isolation -r requirements-sam2.txt
+git clone https://github.com/git-yannick/allergen-spatial-poc.git
+cd allergen-spatial-poc
+./scripts/setup_study.sh
+./scripts/start_study.sh
 ```
 
-A desktop session and `opencv-python` are needed for the interactive window. Follow [SAM 2 setup and checkpoint selection](docs/SAM2_TRACKING.md#installation-and-model-selection) to obtain the official video checkpoint before tracking; Transformers image weights alone are insufficient.
+Setup installs pinned live dependencies and downloads the exact CUTIE source/checkpoint and frozen-frame recognition models into `.cache/`. Matching files are reused; mismatched CUTIE files are preserved and reported. Internet access is needed for the first setup. No private lunch recording, dataset, API key, Node.js or frontend build is needed. Setup does not open the camera or start a study.
 
-Use the native-resolution MPS-safe lunch preset for interactive review when its local video and weights are available:
+The start command checks the installation, disables MPS CPU fallback, opens the researcher interface and enables camera recording. In the researcher page:
+
+1. Enter the participant ID, choose condition A/B, and define the food labels, contamination and sensor-error behavior.
+2. Start the session, prepare masks, detect food components, and review or draw every food region.
+3. Accept the masks, start tracking, open the assigned participant link, and select **Begin Trial**.
+4. Participants take samples without waiting for researcher confirmation. The researcher can override an association afterwards.
+5. Complete the decision/confidence flow, then stop the server with **Ctrl+C** to finalize recordings.
+
+Read [Getting started](docs/GETTING_STARTED.md) for prerequisites and troubleshooting, then use the [Researcher workflow](docs/RESEARCHER_WORKFLOW.md) during the experiment. No YAML editing is needed for a different meal.
+
+## Try the interface without a camera or models
 
 ```bash
-python -m tools.track_food --config configs/lunch_sam2_optimized.yaml \
-  --review --output outputs/lunch_sam2_review
+./scripts/setup_study.sh --demo
+./scripts/start_study.sh --demo
 ```
 
-Review the first-frame proposals and press **A** to accept. **P** plays/pauses, **E** opens mask correction, **I/K** supply positive/negative correction clicks, and **Q** saves/exits. The wrapper exports visited frames to `outputs/lunch_sam2_review/trial_###/tracking.mp4`, alongside the trial record, accepted masks, and tracking cache. See the [full review and correction controls](docs/SAM2_TRACKING.md#correcting-a-track-without-resetting-the-video).
+This uses synthetic shapes and no ML inference. It exercises the study UI, sampling, decisions and exports; it does not assess food recognition or tracking. Demo food labels stay tied to its four fixture regions. See [Getting started](docs/GETTING_STARTED.md#model-free-demo).
 
-The lunch video, model weights, and reviewed results are local artifacts excluded from Git. For another recording, copy `configs/lunch_sam2_optimized.yaml`, set `video` and `food_labels`, and point it at your local model cache. YAML paths resolve relative to the config; CLI output paths resolve from the working directory. Lunch config uses `model.local_files_only: true`; first-time recognition setup requires cached weights or explicitly enabling their download in your copied config.
-
-For a short active-time measurement using the faster study preset and already reviewed masks (macOS):
+## Daily commands and saved data
 
 ```bash
-caffeinate -i python -m tools.track_food --config configs/lunch_sam2_study.yaml \
-  --initial-masks results/real_videos/lunch_IMG_2807/reviewed/initial_tracking_masks \
-  --benchmark --start-frame 0 \
-  --output results/real_videos/lunch_IMG_2807/sam2_short_lowres
+# Offline environment/model check; no camera or server.
+PYTORCH_ENABLE_MPS_FALLBACK=0 .venv/bin/python -m tools.setup_study --check
+
+# Choose another camera, or disable recording.
+./scripts/start_study.sh --camera-index 1
+./scripts/start_study.sh --no-record-camera
+
+# A separate port if another process uses the default 8765.
+./scripts/start_study.sh --port 8766
 ```
 
-Outputs include `tracking.mp4`, `summary.json`, `tracking_diagnostics.csv`, and per-frame masks in `tracking_frames/`. A matching complete cache avoids another tracking pass; a cache miss runs tracking. `--benchmark` defaults to 120 frames. The [optimization guide](docs/SAM2_OPTIMIZATION.md) covers measured timings, CUDA options, later ranges, full-video export and whole-mask correction for disconnected food regions.
+Session files are written to `results/study/<participant>/session_<id>/`. Raw camera video and capture timestamps are inside each trial's `live_camera/recording/` directory. The researcher UI and CLI export CSVs; see [Experiment suite](docs/EXPERIMENT_SUITE.md#export). Results, recordings, caches, virtual environments and model weights are ignored by Git. Keep study data backed up separately.
 
-The general `src.app` / installed `food-sampling` entry point retains older defaults (`optical_flow`, MealStates enabled) for compatibility. Use `tools.track_food` with the SAM config for the preferred workflow. Temporal benchmarks also retain optical flow.
+## Documentation map
 
-For the optional explicit sampling pipeline, run the model-free six-case demo:
+| Read | Purpose |
+| --- | --- |
+| [Getting started](docs/GETTING_STARTED.md) | Fresh-machine installation, checks, launch and troubleshooting |
+| [Researcher workflow](docs/RESEARCHER_WORKFLOW.md) | Guided preparation and trial operation |
+| [Participant interface](docs/PARTICIPANT_UI.md) | Exact A/B content, sample flow and corrections |
+| [Project overview](docs/PROJECT_OVERVIEW.md) | Current architecture and repository map |
+| [Live camera pipeline](docs/LIVE_CAMERA_PIPELINE.md) | Camera, CUTIE, timing, recording and failure behavior |
+| [Experiment suite](docs/EXPERIMENT_SUITE.md) | Sessions, advanced configuration, resume and CSV export |
+| [Sample association](docs/SAMPLE_ASSOCIATION_VALIDATION.md) | Current detector, replay evidence and limits |
+| [Surface visualization](docs/SURFACE_CHANGE_VISUALIZATION.md) | Optional neutral hatching, side legend and validation |
+| [Development](CONTRIBUTING.md) | Tests, dependency ownership and documentation conventions |
+| [Research archive](docs/archive/README.md) | Historical model comparisons, audits and validation reports |
 
-```bash
-.venv/bin/python -m tools.demo_sampling --output outputs/sampling_demo
-```
+`src/` contains Python services and the plain HTML/CSS/JavaScript browser interface; `tools/` contains CLI entry points; `configs/` contains editable defaults; `tests/` contains software tests. `benchmarks/` and the specialized SAM2/MealState tools remain available for research reproduction and are outside the normal live-study setup.
 
-Inspect `outputs/sampling_demo/trial_###/demo_summary.json` and `sampling/sample_###/debug.png`. The [sampling guide](docs/SAMPLING_PIPELINE.md) covers the lunch SAM command with `--review --sampling`, SPACE/ENTER endpoint capture, researcher confirmation, simulated results and event logs. Sampling analysis reuses tracked masks without additional segmentation.
+## Current limits
 
-## Pilot experiment
-
-Run the participant/researcher interface with the same sampling and logging pipeline:
-
-```bash
-.venv/bin/python -m tools.run_experiment --config configs/study_pilot.yaml \
-  --participant P001 --mode dry-run
-```
-
-The terminal prints separate local browser links. A shows chronological sensor results; B adds local spatial sample history. Participants choose when to finish, make an Eat / Do not eat decision, and enter confidence. Session data is saved under `results/study/P001/session_<id>/`. Use `--headless-demo` for a complete model-free A/B validation or `--mode live` for the existing tracked-video runtime. See [experiment setup, controls, restart and CSV export](docs/EXPERIMENT_SUITE.md).
-
-For the guided webcam experiment (food regions and condition are editable in the researcher page):
-
-```bash
-PYTORCH_ENABLE_MPS_FALLBACK=0 .venv/bin/python -m tools.run_experiment \
-  --config configs/study_live_meal.yaml --mode webcam --record-camera
-```
-
-Enter the participant ID, choose A/B, define the food-region labels/count and simulated contamination, then choose planned measurement errors or false-negative/false-positive probabilities. Detect/review the masks and start tracking. Both participant views can be opened/copied from the researcher page; they share one session and sample history. B shows named food regions in distinct colors. Samples finish automatically; the researcher can correct earlier samples without pausing the participant. See the [operator workflow](docs/RESEARCHER_WORKFLOW.md).
-
-Sample association now uses synchronized tracked RGB/masks and distinguishes food identity from an uncertain precise location. The [sample-association validation](docs/SAMPLE_ASSOCIATION_VALIDATION.md) includes reproducible offline replay commands, the latest meal comparison and controls from another recording; it reuses cached predictions without model inference.
-
-The researcher can optionally enable **Show possible surface changes**. B then adds neutral hatching for persistent local appearance changes, with a side legend explaining food colors, green/red/yellow sample markers and hatching. The feature starts off and provides no testing recommendation. See [surface visualization and validation](docs/SURFACE_CHANGE_VISUALIZATION.md).
-
-## Documentation
-
-- [Project overview — authoritative architecture](docs/PROJECT_OVERVIEW.md)
-- [Live camera pipeline — generic webcam, asynchronous CUTIE, setup and sampling](docs/LIVE_CAMERA_PIPELINE.md)
-- [Researcher workflow — guided automatic food initialization, participant link and trial controls](docs/RESEARCHER_WORKFLOW.md)
-- [Participant UI — shared A/B layout, sampling controls and screenshots](docs/PARTICIPANT_UI.md)
-- [Sample association — current detector, cached replay, real-meal results and limits](docs/SAMPLE_ASSOCIATION_VALIDATION.md)
-- [Surface visualization — optional researcher toggle, image legend and evidence logs](docs/SURFACE_CHANGE_VISUALIZATION.md)
-- [Next sample-association improvements — rice/spinach/kimchi evidence and ordered evaluation plan](docs/SAMPLE_ASSOCIATION_IMPROVEMENT_PLAN.md)
-- [SAM 2 — current tracking implementation, setup, review, and corrections](docs/SAM2_TRACKING.md)
-- [Tracking optimization — measured study preset and short-run commands](docs/SAM2_OPTIMIZATION.md)
-- [Lightweight tracking comparison — MPS, MLX and MobileSAM measurements on M1](docs/LIGHTWEIGHT_TRACKING_COMPARISON.md)
-- [Apple video backends — SAM2, EdgeTAM MPS/CoreML gate and EfficientTAM ONNX](docs/APPLE_VIDEO_TRACKING_COMPARISON.md)
-- [Experimental CUTIE B_10 plus internal resolution — measurements and inactive setup recommendation](docs/CUTIE_ROI_RESOLUTION_COMPARISON.md)
-- [CUTIE held-out meal validation — 3/5/6 objects, quality review and exported videos](docs/CUTIE_CROSS_VIDEO_VALIDATION.md)
-- [Explicit sampling — tracked endpoint changes, researcher review and event logs](docs/SAMPLING_PIPELINE.md)
-- [Experiment suite — conditions, sessions, participant flow and pilot commands](docs/EXPERIMENT_SUITE.md)
-- [Cleanup plan — technical debt and postponed consolidation](docs/CLEANUP_PLAN.md)
-- [Benchmarks — supporting FoodSeg103 and legacy optical-flow validation](docs/BENCHMARKS.md)
-- [MealState — experimental endpoint analysis and held-snapshot visualization](docs/MEAL_STATES.md)
-- [BenchSeg — local benchmark adapter](docs/BENCHSEG.md)
-- [Input data and synthetic fixtures](data/README.md)
-
-Older handoffs and validation reports are explicitly marked historical. Their test counts and performance measurements apply to their recorded prototype stage.
-
-## Status
-
-The preferred SAM 2 path supports reviewed initialization, stable IDs, explicit corrections, diagnostics, cached masks, and MP4 export. Tracking remains imperfect: the historical baseline missed a relocated broccoli piece. A complete-mask correction can preserve both regions; one positive click may select only the piece. Automatic diagnostics do not guarantee coverage of every region. Stable IDs do not establish mask accuracy. Inference is offline and can be much slower than the video's playback FPS; no real-time or ground-truth lunch accuracy claim is made.
-
-Normal development tests use `python -m pytest -q` after installing `python -m pip install 'pytest>=8,<10'`. The full suite is model-free but includes synthetic video encoding/decoding; use selected unit tests when media processing is out of scope.
+Initial masks require visual review. Tracking can lag or lose regions during occlusion and fast manipulation. Sample association is heuristic and can remain unassigned or identify a food without a precise point. The optional, default-off surface-change overlay is an appearance cue; real cutting validation remains open. RGB does not establish allergen content or food safety. The older recorded-video mode uses SAM2 and requires separate assets; its setup is in [SAM2 tracking](docs/SAM2_TRACKING.md).

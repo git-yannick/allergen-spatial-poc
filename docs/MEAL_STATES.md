@@ -1,5 +1,7 @@
 # Event-based meal-state analysis
 
+This is an optional experimental recorded-video subsystem, separate from the current CUTIE webcam study. For the study application, use [Getting started](GETTING_STARTED.md).
+
 **Experimental secondary subsystem.** The preferred continuous tracker is the [official SAM 2 video workflow](SAM2_TRACKING.md); the [project overview](PROJECT_OVERVIEW.md) is the authoritative architecture guide.
 
 The general `src.app` entry point retains explicit sampling and independently segmented meal endpoints by default for compatibility. This is separate from `tools.track_food`, which defaults to SAM 2 and disables sampling in its review workflow. Optical flow is a legacy baseline / fallback, available for optional playback and the temporal benchmark; it does not supply the authoritative AFTER state.

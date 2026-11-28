@@ -1,5 +1,7 @@
 # Explicit sampling on tracked food components
 
+This page describes the shared sampling implementation and optional recorded-video controls. The current webcam study releases samples automatically, with optional later override; use [Researcher workflow](RESEARCHER_WORKFLOW.md) for normal operation.
+
 This optional prototype adds explicit sample events on top of the reviewed tracking pipeline. It uses existing tracked masks and stable semantic IDs to locate visible endpoint changes. Image change alone never starts a sample. Molecular results come from the existing simulator, independently of image appearance.
 
 The default tracking, MealState and benchmark paths retain their existing behavior. This is a development workflow, before the Condition A / Condition B experiment interface.

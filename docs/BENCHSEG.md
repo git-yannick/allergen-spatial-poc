@@ -1,5 +1,7 @@
 # BenchSeg local adapter: verified scope
 
+This optional dataset adapter is not required for the live camera study. Start with [Getting started](GETTING_STARTED.md) for that application.
+
 The [authors' BenchSeg project](https://amughrabi.github.io/benchseg/) and [public repository](https://github.com/GCVCG/BenchSeg) were inspected during this implementation. The project links its dataset from a University of Barcelona SharePoint folder. That link redirected to Microsoft authentication in this environment, so unattended download was not available. FoodMem's project also links a SharePoint-hosted dataset; it did not provide a simpler verified automatic path. FoodSeg103 preparation remains fully independent of this restriction.
 
 The accessible BenchSeg release pages/repository did not establish dataset licensing terms. Code availability does not establish redistribution permission for images or annotations. Obtain the download and applicable terms through the authors' distribution. No credentials, license acceptance, or dataset access are automated here.

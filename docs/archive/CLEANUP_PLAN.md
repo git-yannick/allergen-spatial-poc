@@ -1,6 +1,8 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # Keep
 
-Audit date: 2026-11-15. This plan accompanies the authoritative [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md). The original audit made no runtime or configuration changes. The conservative follow-up on the same date shortened README, preserved benchmark instructions in [BENCHMARKS.md](BENCHMARKS.md), added historical document headers, clarified CLI help/config comments, and extended ignore rules. No files were moved or deleted; runtime defaults, algorithms, config values and dependencies remain unchanged. No ML, video processing, downloads, or dataset evaluation were run.
+Audit date: 2026-11-15. This plan accompanies the authoritative [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md). The original audit made no runtime or configuration changes. The conservative follow-up on the same date shortened README, preserved benchmark instructions in [BENCHMARKS.md](../BENCHMARKS.md), added historical document headers, clarified CLI help/config comments, and extended ignore rules. No files were moved or deleted; runtime defaults, algorithms, config values and dependencies remain unchanged. No ML, video processing, downloads, or dataset evaluation were run.
 
 **Deferred technical debt:** current SAM workflows still depend on helpers under `benchmarking`, including `DiskTrackingFrames`, prediction caches and rendering. No shared-helper extraction or runtime restructuring was performed. All structural consolidation and deletion proposals below remain unimplemented.
 
@@ -137,11 +139,11 @@ The following are historical evidence worth preserving. Prominent historical hea
 | --- | --- | --- |
 | `AGENT_HANDOFF.md` | LEGACY BUT USEFUL with historical header | Formerly misleading as live instructions: the initial 22-test handoff says SAM video tracking is not used. That is superseded. Its original setup/decisions remain useful history |
 | `VALIDATION.md` | LEGACY BUT USEFUL | Records early staged validation, original sampling/flow assumptions and test counts; not the current system contract |
-| `docs/BENCHMARK_VALIDATION.md` | LEGACY BUT USEFUL | Earlier ten-case oracle-label static/synthetic results and 39-test stage; not SAM performance |
-| `docs/TRACKING_VIDEO_VALIDATION.md` | LEGACY BUT USEFUL | Benchmark-video exporter validation and 44-test stage; still useful evidence for that exporter, not a current complete test inventory |
+| `docs/archive/BENCHMARK_VALIDATION.md` | LEGACY BUT USEFUL | Earlier ten-case oracle-label static/synthetic results and 39-test stage; not SAM performance |
+| `docs/archive/TRACKING_VIDEO_VALIDATION.md` | LEGACY BUT USEFUL | Benchmark-video exporter validation and 44-test stage; still useful evidence for that exporter, not a current complete test inventory |
 | Selected `results/.../REPORT.md`, summaries and validation JSON | GENERATED | Run-specific provenance belongs to its run, not architecture instructions. Preserve important review decisions and curate durable evidence before discarding redundant runs |
 
-Do not archive `docs/SAM2_TRACKING.md` as obsolete: it is the current specialized implementation/validation guide. Keep `docs/MEAL_STATES.md` and `docs/BENCHSEG.md` as scoped guides. `docs/demo-change.png` remains referenced by the historical handoff; retain it as an explicitly synthetic historical asset. A historical document may accurately describe its own run even when it is misleading as current onboarding.
+Do not archive `docs/SAM2_TRACKING.md` as obsolete: it is the current specialized implementation/validation guide. Keep `docs/MEAL_STATES.md` and `docs/BENCHSEG.md` as scoped guides. `docs/archive/demo-change.png` remains referenced by the historical handoff; retain it as an explicitly synthetic historical asset. A historical document may accurately describe its own run even when it is misleading as current onboarding.
 
 # Candidate for deletion
 
@@ -156,7 +158,7 @@ Reference checks used static imports and searches across source, tests, configs,
 | `results/real_videos/lunch_IMG_2807/.DS_Store` | Finder metadata; no project references found | Negligible application risk; Finder preferences lost | Confirm exact basename and location; do not broadly delete adjacent run artifacts |
 | `.cache/check_tracking_assets.swift` | Ad hoc AVFoundation check with hardcoded five-second duration; no source/test/doc invocation found | Low to runtime; loses a native-playback reproduction helper | Preserve useful validation recipe in docs/a maintained test helper first, or explicitly decide only the recorded result is needed |
 | `.cache/check_real_video_assets.swift` | Ad hoc AVFoundation check with hardcoded 863/30-second duration; no source/test/doc invocation found | Same as above | Check whether the native macOS playback check should become supported tooling before discarding its implementation |
-| `.cache/tracking_render_baseline.json` | Temporary metric snapshot outside normal run structure; no source/test/doc consumers found | May lose the comparison baseline behind a historical unchanged-metrics assertion | Inspect its provenance against `docs/TRACKING_VIDEO_VALIDATION.md` and durable validation JSON; retain evidence if unique |
+| `.cache/tracking_render_baseline.json` | Temporary metric snapshot outside normal run structure; no source/test/doc consumers found | May lose the comparison baseline behind a historical unchanged-metrics assertion | Inspect its provenance against `docs/archive/TRACKING_VIDEO_VALIDATION.md` and durable validation JSON; retain evidence if unique |
 | `.cache/tracking_video_preview.png` | Ad hoc preview; no source/test/doc consumers found | Low to runtime; could be unique visual evidence | Confirm equivalent saved output/contact sheet and no manuscript or external notebook reference |
 
 The last four helper/baseline/preview rows require a research-evidence decision even though runtime removal is low risk. If preserving the evidence is useful, archive them rather than delete. Do not delete `.cache/vendor/` based on its name: it may be part of the locally installed official package's build/setup provenance. Likewise `.venv/` is reproducible environment data but actively useful, not an immediate cleanup recommendation.
@@ -177,11 +179,11 @@ The last four helper/baseline/preview rows require a research-evidence decision 
 | `results/real_videos/` | Raw/reviewed flow and SAM runs, per-frame NPZ stores, movie/comparison exports, diagnostics/reports | Ignore; preserve reviewed initialization, processing provenance and expensive frame masks |
 | `results/meal_states/` | Endpoint states, event exports/change masks, simulated results, held-state movie | Ignore; preserve event definitions, state snapshots and their provenance together |
 | `.venv/`, `.pytest_cache/`, `__pycache__/`, `*.egg-info/` | Environment/test/build metadata | Ignore; not application source |
-| `data/README.md`, `docs/demo-change.png`, `outputs/.gitkeep` | Manually maintained input guide, intentionally referenced demo illustration, directory placeholder | Source assets; do not classify them as disposable just because of nearby generated material |
+| `data/README.md`, `docs/archive/demo-change.png`, `outputs/.gitkeep` | Manually maintained input guide, intentionally referenced demo illustration, directory placeholder | Source assets; do not classify them as disposable just because of nearby generated material |
 
 `.gitignore` already covers the major generated directories above, including all `results/`, all `.cache/`, generated benchmark/real/demo data, environments/bytecode, and `outputs/*` with the placeholder exception. Source docs link into ignored local results; those links will not resolve in a clean checkout without a separately supplied evidence bundle. Do not present those artifacts as guaranteed installed examples.
 
-The follow-up adds `.DS_Store`, MP4/MOV patterns (including uppercase extensions), and checkpoint patterns (`*.pt`, `*.pth`, `*.ckpt`, `*.safetensors`). This covers the manual `data/test_meal.mp4` path and stray videos/weights outside the normal generated directories. No data was removed or untracked. Inspection found no tracked videos/checkpoints or files over 5 MB; the intentionally tracked `docs/demo-change.png` is a documentation asset.
+The follow-up adds `.DS_Store`, MP4/MOV patterns (including uppercase extensions), and checkpoint patterns (`*.pt`, `*.pth`, `*.ckpt`, `*.safetensors`). This covers the manual `data/test_meal.mp4` path and stray videos/weights outside the normal generated directories. No data was removed or untracked. Inspection found no tracked videos/checkpoints or files over 5 MB; the intentionally tracked `docs/archive/demo-change.png` is a documentation asset.
 
 Keep the existing broad convention: `data/` inputs, `.cache/` caches/weights, `outputs/` interactive trials, `results/` evaluation/export runs. Introducing both `models/` and another `cache/` now would duplicate the established Hugging Face cache layout without benefit. Directory cleanliness should come from clear ownership/retention and manifests, not moving expensive files for appearance.
 
@@ -196,9 +198,9 @@ Keep the existing broad convention: `data/` inputs, `.cache/` caches/weights, `o
 | `docs/MEAL_STATES.md` | Describes implemented explicit endpoint workflow and cached visualization | Retain secondary research guide; “default” describes general app defaults, not preferred SAM direction |
 | `docs/BENCHSEG.md` | Local adapter format and access/licensing investigation | Retain benchmark-specific guide; distinguish fixture support from actual dataset evaluation |
 | `AGENT_HANDOFF.md` | Superseded architecture clearly marked historical, with current guide links | Historical initial handoff, never primary onboarding |
-| `VALIDATION.md`, `docs/BENCHMARK_VALIDATION.md`, `docs/TRACKING_VIDEO_VALIDATION.md` | Useful staged evidence with old test counts/workflow scope | Dated historical reports; preserve original run conditions and backend |
+| `VALIDATION.md`, `docs/archive/BENCHMARK_VALIDATION.md`, `docs/archive/TRACKING_VIDEO_VALIDATION.md` | Useful staged evidence with old test counts/workflow scope | Dated historical reports; preserve original run conditions and backend |
 | `data/README.md` | Useful source/input/demo instructions | Keep and link; reconcile the unignored manual video location during a separate approved change |
-| `docs/CLEANUP_PLAN.md` | Audit recommendations and evidence, not an executed restructure | Maintenance plan, subordinate to overview for runtime truth |
+| `docs/archive/CLEANUP_PLAN.md` | Audit recommendations and evidence, not an executed restructure | Maintenance plan, subordinate to overview for runtime truth |
 
 Specific performance/documentation traps:
 
@@ -257,13 +259,13 @@ Before any such move, preserve artifact schemas and old readers, maintain all CL
 
 **If a new developer opened this repository today, what is the minimum set of files and concepts they need to understand in order to work on the current food-tracking prototype?**
 
-Read [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md), then [SAM2_TRACKING.md](SAM2_TRACKING.md). Follow these existing files in order:
+Read [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md), then [SAM2_TRACKING.md](../SAM2_TRACKING.md). Follow these existing files in order:
 
-1. [tools/track_food.py](../tools/track_food.py), [configs/lunch_sam2.yaml](../configs/lunch_sam2.yaml), and [src/config.py](../src/config.py): CLI branches, current worked config, and the mismatch between preferred SAM CLI defaults and general app defaults.
-2. [src/models.py](../src/models.py), [src/video_source.py](../src/video_source.py), [src/segmentation.py](../src/segmentation.py), and [src/proposal_selection.py](../src/proposal_selection.py): native-frame geometry, known labels, first-frame proposals, masks, and reviewed semantic identities. Consult [src/tracking_review.py](../src/tracking_review.py) for explicit file acceptance and identical-run reuse.
-3. [src/sam2_tracking.py](../src/sam2_tracking.py) and [src/tracking_backends.py](../src/tracking_backends.py): official predictor state, ID mapping, mask propagation, diagnostic limits, and CPU/fallback behavior. Read [requirements-sam2.txt](../requirements-sam2.txt) and the ML dependency definitions before changing this integration.
-4. [src/continuous_tracking.py](../src/continuous_tracking.py) for headless execution; [src/app.py](../src/app.py), [src/sam2_timeline.py](../src/sam2_timeline.py), and [src/mask_editor.py](../src/mask_editor.py) when working on review/correction. Note the shared timeline base in [src/tracking.py](../src/tracking.py).
-5. [src/benchmarking/inference.py](../src/benchmarking/inference.py), `DiskTrackingFrames` in [src/benchmarking/real_video.py](../src/benchmarking/real_video.py), and [src/benchmarking/tracking_rendering.py](../src/benchmarking/tracking_rendering.py): caches, saved per-frame masks, and movie export are current runtime dependencies despite their folder names. Consult [src/data_logger.py](../src/data_logger.py) for interactive artifacts.
-6. [tests/test_sam2_tracking.py](../tests/test_sam2_tracking.py): the core model-free behavioral contracts, plus existing rendering/source/config tests as the changed area requires.
+1. [tools/track_food.py](../../tools/track_food.py), [configs/lunch_sam2.yaml](../../configs/lunch_sam2.yaml), and [src/config.py](../../src/config.py): CLI branches, current worked config, and the mismatch between preferred SAM CLI defaults and general app defaults.
+2. [src/models.py](../../src/models.py), [src/video_source.py](../../src/video_source.py), [src/segmentation.py](../../src/segmentation.py), and [src/proposal_selection.py](../../src/proposal_selection.py): native-frame geometry, known labels, first-frame proposals, masks, and reviewed semantic identities. Consult [src/tracking_review.py](../../src/tracking_review.py) for explicit file acceptance and identical-run reuse.
+3. [src/sam2_tracking.py](../../src/sam2_tracking.py) and [src/tracking_backends.py](../../src/tracking_backends.py): official predictor state, ID mapping, mask propagation, diagnostic limits, and CPU/fallback behavior. Read [requirements-sam2.txt](../../requirements-sam2.txt) and the ML dependency definitions before changing this integration.
+4. [src/continuous_tracking.py](../../src/continuous_tracking.py) for headless execution; [src/app.py](../../src/app.py), [src/sam2_timeline.py](../../src/sam2_timeline.py), and [src/mask_editor.py](../../src/mask_editor.py) when working on review/correction. Note the shared timeline base in [src/tracking.py](../../src/tracking.py).
+5. [src/benchmarking/inference.py](../../src/benchmarking/inference.py), `DiskTrackingFrames` in [src/benchmarking/real_video.py](../../src/benchmarking/real_video.py), and [src/benchmarking/tracking_rendering.py](../../src/benchmarking/tracking_rendering.py): caches, saved per-frame masks, and movie export are current runtime dependencies despite their folder names. Consult [src/data_logger.py](../../src/data_logger.py) for interactive artifacts.
+6. [tests/test_sam2_tracking.py](../../tests/test_sam2_tracking.py): the core model-free behavioral contracts, plus existing rendering/source/config tests as the changed area requires.
 
 The essential concepts are **known-label initialization versus video propagation; explicit review versus automatic filtering; stable IDs versus correct mask coverage; source FPS versus processing speed; cached output masks versus live SAM memory; and SAM continuous tracking versus optical-flow benchmarks or held MealState snapshots**. A developer can begin tracking work with this set; they do not need to master sensor simulation, sample-origin analysis, or dataset preparation first. Those subsystems remain intentional, separately scoped research functionality.

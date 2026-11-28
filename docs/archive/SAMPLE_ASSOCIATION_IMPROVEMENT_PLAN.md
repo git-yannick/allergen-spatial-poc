@@ -1,6 +1,8 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # Improve sample association after the participant UI update
 
-This is the initial plan written after the participant UI update. A first detector improvement has now been implemented and replayed; see [current changes, commands, results and limits](SAMPLE_ASSOCIATION_VALIDATION.md). The evidence and ordered plan below retain the original baseline context. CUTIE weights/settings remain unchanged; independent positive validation and better localization remain open work.
+This is the initial plan written after the participant UI update. A first detector improvement has now been implemented and replayed; see [current changes, commands, results and limits](../SAMPLE_ASSOCIATION_VALIDATION.md). The evidence and ordered plan below retain the original baseline context. CUTIE weights/settings remain unchanged; independent positive validation and better localization remain open work.
 
 ## What the current real-meal evidence shows
 

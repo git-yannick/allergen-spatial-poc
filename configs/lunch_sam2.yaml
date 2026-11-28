@@ -1,4 +1,4 @@
-# Current preferred continuous tracker: official SAM 2 video predictor.
+# Optional recorded-video workflow: official SAM2 predictor. Webcam studies use CUTIE.
 # Run with tools.track_food; local video and model cache are required.
 video: ../data/real_videos/lunch_IMG_2807/input_960.mp4
 food_labels: [rice, broccoli, tofu, fried chicken]

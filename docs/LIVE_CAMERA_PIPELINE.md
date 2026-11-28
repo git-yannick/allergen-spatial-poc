@@ -4,7 +4,9 @@
 
 ## Commands
 
-Run from the repository root with the existing environment and cached [CUTIE setup](CUTIE_TRACKING_COMPARISON.md):
+For a new machine, use [Getting started](GETTING_STARTED.md): `./scripts/setup_study.sh` installs the pinned environment and assets, and `./scripts/start_study.sh` runs an offline preflight before opening the guided live study. The [original CUTIE comparison](archive/CUTIE_TRACKING_COMPARISON.md) is historical measurement evidence, not the installation guide.
+
+The lower-level diagnostic commands below run from the repository root after setup:
 
 ```bash
 # Discovery and capture diagnostics; no ML.
@@ -128,7 +130,9 @@ A driver stuck inside native `read()` can require restarting the process. Bounde
 
 Overlays may lag by a tracking step; rapid manipulation can reduce quality. Preview FPS measures encoded frame production, not browser paint rate. Software tests establish neither final mounted-camera perspective/quality nor hardware exposure latency or 30-FPS segmentation.
 
-## Validation
+## Recorded validation evidence
+
+The following measurements describe their recorded integration stages. Later participant UI behavior, including visible food labels in B, is specified in [Participant interface](PARTICIPANT_UI.md). Use the current test commands in [Development](../CONTRIBUTING.md) to check a checkout.
 
 ```bash
 .venv/bin/python -m pytest -q

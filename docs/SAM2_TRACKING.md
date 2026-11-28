@@ -1,6 +1,6 @@
 # Continuous food-component tracking with SAM 2.1
 
-**Current preferred continuous tracker.** This is the implementation/setup guide; [PROJECT_OVERVIEW.md](PROJECT_OVERVIEW.md) is the authoritative architecture overview. `tools.track_food` defaults to `sam2_video`, and `configs/lunch_sam2.yaml` explicitly selects it. The general app defaults and optical-flow benchmarks are retained for compatibility; they are not SAM 2 evaluation paths.
+**Optional recorded-video workflow.** The current webcam study uses CUTIE; start with [Getting started](GETTING_STARTED.md) for that application. This guide covers the separate `tools.track_food` CLI, which defaults to `sam2_video`. The general app defaults and optical-flow benchmarks remain for compatibility and are not SAM2 evaluation paths.
 
 This mode recognizes/reviews food once, then uses Meta's official SAM 2 video predictor for all later masks. It does not run per-frame Grounding DINO or meal-state/sample-origin analysis. Optical flow remains a legacy baseline / explicit fallback. MealState and sample-origin analysis remain experimental secondary workflows; simulated sensing, logging and benchmarks remain supporting research infrastructure.
 
@@ -23,7 +23,7 @@ python -m tools.track_food \
   --output results/real_videos/lunch_IMG_2807/sam2_reviewed_new
 ```
 
-The configured source is the existing unannotated 540×960 working copy of `/Users/yannick/Desktop/IMG_2807.MOV`. It preserves all 863 original frames at 30 FPS. The original 2160×3840 MOV is unchanged. Existing reviewed masks are loaded directly; detection is not rerun. The old IDs are mapped once:
+The configured source is an existing unannotated 540×960 working copy of a local `IMG_2807.MOV` recording. It preserves all 863 original frames at 30 FPS. That private recording and its reviewed masks are not included in a clone. Existing reviewed masks are loaded directly; detection is not rerun. The old IDs are mapped once:
 
 | Source reviewed ID | Stable tracking ID | Locked semantic label |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ The summary records checkpoint, requested/effective device and fallback reason, 
 
 ## Installation and model selection
 
-For a fresh environment, install `requirements-ml.txt` first (see [README setup](../README.md#quick-start)). Official SAM 2 video inference uses the same Tiny model family as the Transformers image segmenter, with Meta's original checkpoint serialization:
+For this optional workflow, create a Python environment and install `python -m pip install -r requirements-ml.txt` first. Official SAM2 video inference uses the same Tiny model family as the Transformers image segmenter, with Meta's original checkpoint serialization:
 
 - Predictor source: [facebookresearch/sam2](https://github.com/facebookresearch/sam2/tree/2b90b9f5ceec907a1c18123530e92e794ad901a4), pinned commit `2b90b9f5ceec907a1c18123530e92e794ad901a4`.
 - Tiny checkpoint: `sam2.1_hiera_tiny.pt`, [facebook/sam2.1-hiera-tiny](https://huggingface.co/facebook/sam2.1-hiera-tiny/tree/de431c4043854a71d8101e17995dfe596bf101a5), revision `de431c4043854a71d8101e17995dfe596bf101a5`.

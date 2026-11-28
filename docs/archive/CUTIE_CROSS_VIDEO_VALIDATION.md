@@ -1,3 +1,5 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # CUTIE cross-video validation
 
 **CUTIE GENERALIZES SUFFICIENTLY**
@@ -74,7 +76,7 @@ Direct binary-mask inspection at frame 180 confirms hand and chopstick exclusion
 
 Corrections needed (visual assessment): **None observed for component recovery**. Applied: **0**. No correction diagnostic was run and no CORRECTED RESULT substitutes for this base run.
 
-[Annotated full video](../results/cutie_cross_video/IMG_3032/tracking.mp4) · [Worst observed RGB/mask still, frame 254](../results/cutie_cross_video/IMG_3032/worst_observed.png)
+[Annotated full video](../../results/cutie_cross_video/IMG_3032/full-pipeline/rep_01/pipeline/tracking.mp4) · [Worst observed RGB/mask still, frame 254](../../results/cutie_cross_video/IMG_3032/worst_observed.png)
 
 
 ## IMG_3013
@@ -103,7 +105,7 @@ Binary inspection at frame 345 shows the spoon cutout excluded; this is not evid
 
 Corrections needed (visual assessment): **None observed for component recovery**. Applied: **0**. No correction diagnostic was run and no CORRECTED RESULT substitutes for this base run.
 
-[Annotated full video](../results/cutie_cross_video/IMG_3013/tracking.mp4) · [Worst observed RGB/mask still, frame 345](../results/cutie_cross_video/IMG_3013/worst_observed.png)
+[Annotated full video](../../results/cutie_cross_video/IMG_3013/full-pipeline/rep_01/pipeline/tracking.mp4) · [Worst observed RGB/mask still, frame 345](../../results/cutie_cross_video/IMG_3013/worst_observed.png)
 
 
 ## IMG_2862
@@ -135,9 +137,9 @@ The full 360×640 tracking canvas is necessary for this recorded camera movement
 
 Corrections needed (visual assessment): **None observed for component recovery**. Applied: **0**. No correction diagnostic was run and no CORRECTED RESULT substitutes for this base run.
 
-[Annotated full video](../results/cutie_cross_video/IMG_2862/tracking.mp4) · [Worst observed RGB/mask still, frame 465](../results/cutie_cross_video/IMG_2862/worst_observed.png)
+[Annotated full video](../../results/cutie_cross_video/IMG_2862/full-pipeline/rep_01/pipeline/tracking.mp4) · [Worst observed RGB/mask still, frame 465](../../results/cutie_cross_video/IMG_2862/worst_observed.png)
 
-[Representative tracked frame with all six components](../results/cutie_cross_video/IMG_2862/representative_six_components_f60.png)
+[Representative tracked frame with all six components](../../results/cutie_cross_video/IMG_2862/representative_six_components_f60.png)
 
 ## Cross-video observations
 

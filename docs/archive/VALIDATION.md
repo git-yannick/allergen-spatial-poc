@@ -1,6 +1,8 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # Validation record
 
-> **HISTORICAL — original prototype validation (2026-11-08).** This record covers earlier sampling/optical-flow behavior and its original test suite, not the current SAM 2 architecture or a new test run. See [PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md) and [SAM2_TRACKING.md](docs/SAM2_TRACKING.md) for current guidance.
+> **HISTORICAL — original prototype validation (2026-11-08).** This record covers earlier sampling/optical-flow behavior and its original test suite, not the current SAM 2 architecture or a new test run. See [PROJECT_OVERVIEW.md](../PROJECT_OVERVIEW.md) and [SAM2_TRACKING.md](../SAM2_TRACKING.md) for current guidance.
 
 Validated on 2026-11-08 using Python 3.12.4, Apple Silicon macOS, OpenCV 4.14.0.94, NumPy 2.5.4, PyTorch 2.9.0, torchvision 0.24.0, and Transformers 4.57.1. `pip check` reported no broken requirements.
 
@@ -35,6 +37,6 @@ Both pretrained checkpoints downloaded successfully (approximately 807 MB total 
 
 The first GUI launch inside the macOS execution sandbox was terminated by the environment before a window could open. The same OpenCV application was then launched outside the sandbox, displayed for ten event-loop iterations, saved its preview, and exited with status 0. This verifies native-window creation and shutdown; automated handler tests exercise keyboard/mouse routing. A human usability trial with a participant and a real manipulation video has not been conducted. CUDA and Windows/Linux desktop behavior have not been tested on this machine.
 
-The subsequent automated dataset extension has **39 passing tests** and completed a real ten-case FoodSeg103 run, a fresh two-case smoke run, two cases across five synthetic tracking variants, full prediction-cache reuse, and repeat checks of the original sampling demo/native UI. See [docs/BENCHMARK_VALIDATION.md](docs/BENCHMARK_VALIDATION.md) for exact commands, empirical scores, dependency compatibility, and the explicitly limited BenchSeg adapter validation.
+The subsequent automated dataset extension has **39 passing tests** and completed a real ten-case FoodSeg103 run, a fresh two-case smoke run, two cases across five synthetic tracking variants, full prediction-cache reuse, and repeat checks of the original sampling demo/native UI. See [docs/archive/BENCHMARK_VALIDATION.md](BENCHMARK_VALIDATION.md) for exact commands, empirical scores, dependency compatibility, and the explicitly limited BenchSeg adapter validation.
 
-The tracking-video visualization extension has **44 passing tests** and exports all ten annotated MP4s for the two-case temporal run. Every output passed native macOS AVFoundation playability checks; representative QuickTime playback was verified. Core tracking/scoring source hashes and all saved temporal metric values remained unchanged. See [docs/TRACKING_VIDEO_VALIDATION.md](docs/TRACKING_VIDEO_VALIDATION.md) for paths and validation details.
+The tracking-video visualization extension has **44 passing tests** and exports all ten annotated MP4s for the two-case temporal run. Every output passed native macOS AVFoundation playability checks; representative QuickTime playback was verified. Core tracking/scoring source hashes and all saved temporal metric values remained unchanged. See [docs/archive/TRACKING_VIDEO_VALIDATION.md](TRACKING_VIDEO_VALIDATION.md) for paths and validation details.

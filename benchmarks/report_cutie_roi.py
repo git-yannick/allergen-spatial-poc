@@ -97,7 +97,7 @@ def report(root,manifest_path,path):
 
 
 def main():
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=Path('results/cutie_roi'));p.add_argument('--manifest',type=Path,default=Path('benchmarks/cutie_roi.yaml'));p.add_argument('--report',type=Path,default=Path('docs/CUTIE_ROI_BENCHMARK.md'))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=Path('results/cutie_roi'));p.add_argument('--manifest',type=Path,default=Path('benchmarks/cutie_roi.yaml'));p.add_argument('--report',type=Path,default=Path('docs/archive/CUTIE_ROI_BENCHMARK.md'))
     a=p.parse_args();report(a.output,a.manifest,a.report)
 
 

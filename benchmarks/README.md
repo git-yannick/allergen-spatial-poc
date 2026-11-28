@@ -1,5 +1,7 @@
 # CUTIE baseline profiling
 
+This directory contains optional research benchmarks and past optimization experiments. It is not required to install or run the current live study; use [Getting started](../docs/GETTING_STARTED.md). Historical measured reports are indexed in [the research archive](../docs/archive/README.md). Alternative-backend dependency files are isolated under `benchmarks/requirements/`.
+
 This harness observes the existing `CutieSmallTracker` and, in full-pipeline mode,
 calls the existing `run_continuous_tracking` unchanged. It does not replace CUTIE
 logic or register a new application backend. No dependency installation is needed

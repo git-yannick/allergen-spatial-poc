@@ -115,7 +115,7 @@ def report(root,manifest_path,path):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=Path('results/cutie_cross_video'))
     p.add_argument('--manifest',type=Path,default=Path('benchmarks/cutie_cross_video.yaml'))
-    p.add_argument('--report',type=Path,default=Path('docs/CUTIE_CROSS_VIDEO_VALIDATION.md'))
+    p.add_argument('--report',type=Path,default=Path('docs/archive/CUTIE_CROSS_VIDEO_VALIDATION.md'))
     args=p.parse_args();report(args.output,args.manifest,args.report)
 
 

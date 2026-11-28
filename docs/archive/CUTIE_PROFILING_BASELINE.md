@@ -1,3 +1,5 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # CUTIE-Small synchronized baseline
 
 This experiment measures the existing implementation before optimization. The

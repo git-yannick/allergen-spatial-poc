@@ -1,3 +1,5 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # Apple video tracking comparison
 
 **Recommendation: KEEP CURRENT SAM2 MPS.** Native EdgeTAM CoreML completed both clips on the Apple M1 at **1.88 / 2.17 FPS**, faster than the existing 1.38 / 1.42 FPS reference, but its tracking quality is substantially worse. Its point-only initializer selects individual pieces rather than the complete broccoli/tofu groups; the relocated broccoli is missing at frame 859, and chicken coverage is poor in the difficult clip. The CoreML early-stop gate has been removed. Only native EdgeTAM CoreML ran in this follow-up; all other measurements and outputs were retained unchanged. No backend was optimized after comparison.
@@ -21,7 +23,7 @@ Native EdgeTAM CoreML peak process RSS was **434,503,680 / 416,481,280 bytes** (
 - Difficult: **740–859**, the existing hand/chopstick, broccoli relocation and food-repositioning segment. Seeds are the same cached frame-740 masks used in the preceding benchmark: visually inspected predictions from the existing full `sam2_optimized` run, not new human annotations or restored SAM memory.
 - IDs: `component_01` rice, `component_02` broccoli, `component_03` tofu, `component_04` fried chicken.
 - Every backend starts from the same unchanged reviewed/cached masks and lossless RGB frames. There is no semantic recognition, detector, hand-selected per-model prompt or new correction. The native CoreML initializer accepts exactly one point per object, so it receives the maximum-distance interior positive point derived deterministically from each mask, as permitted by the benchmark's original initialization policy. These points exactly match the existing `deterministic_prompts.json`; its saved boxes cannot be passed to this fixed interface. This is equivalent source evidence, **not equivalent full-mask conditioning**: single-point initialization cannot encode all disconnected food pieces.
-- Shared prepared RGB is from `results/lightweight_comparison/inputs/`. Every frame was checked byte-for-byte in the ONNX environment against the existing baseline hashes. Source hashes, initialization-mask fingerprints, ranges, resolution and IDs match across the completed backends; see [input_fairness.json](../results/apple_tracking_comparison/input_fairness.json).
+- Shared prepared RGB is from `results/lightweight_comparison/inputs/`. Every frame was checked byte-for-byte in the ONNX environment against the existing baseline hashes. Source hashes, initialization-mask fingerprints, ranges, resolution and IDs match across the completed backends; see [input_fairness.json](../../results/apple_tracking_comparison/input_fairness.json).
 - **SAM2 uses cached outputs and its original uncached measured performance**, 1.3837 / 1.4208 FPS. Its original measurement hashes were checked and its video copied. No cached replay time was represented as inference speed. EdgeTAM and EfficientTAM ran new inference once per segment after setup.
 - These are single-run comparisons, not a controlled hardware leaderboard or statistical estimate. The baseline was measured in the preceding task, not concurrently with the new candidates. All model runs were serial; dependency/model downloads were outside timed inference. No complete 863-frame run or parameter/provider sweep was performed.
 - The CoreML follow-up rechecked all 240 prepared frame hashes at 360×640 and matched both initialization fingerprints, source hashes, frame ranges and IDs against the saved SAM2 records. Twenty-four existing non-CoreML summary, stability and video artifacts remain byte-identical; non-CoreML rows in `comparison.json` are unchanged. See `coreml_only_integrity.json`. No SAM2, EdgeTAM MPS, EfficientTAM ONNX, MobileSAM or additional model inference ran in this follow-up.
@@ -45,7 +47,7 @@ All processing ran locally with idle sleep inhibited. `CLOCK_UPTIME_RAW` exclude
 
 The supplied native internal encoder sizes differ: SAM2 study preset **640**, both EdgeTAM exports **1024**, EfficientTAM bundle **512**. The external meal view and initialization evidence are identical. No encoder rescaling, checkpoint alteration or tuning was performed to favor a candidate.
 
-Source masks, videos, per-frame `stability.csv`, raw `summary.json`, provider profiles and [comparison.json](../results/apple_tracking_comparison/comparison.json) are retained under `results/apple_tracking_comparison/`. Exact runtime/package versions and model revisions are recorded in `environment_mps.txt`, `environment_onnx.txt` and `versions.json`. ONNX profiling was enabled to establish actual provider placement; its overhead is included in the measured integration, so the numbers are not an uninstrumented ONNX ceiling.
+Source masks, videos, per-frame `stability.csv`, raw `summary.json`, provider profiles and [comparison.json](../../results/apple_tracking_comparison/comparison.json) are retained under `results/apple_tracking_comparison/`. Exact runtime/package versions and model revisions are recorded in `environment_mps.txt`, `environment_onnx.txt` and `versions.json`. ONNX profiling was enabled to establish actual provider placement; its overhead is included in the measured integration, so the numbers are not an uninstrumented ONNX ceiling.
 
 ## Current SAM2 baseline
 
@@ -107,7 +109,7 @@ The primary broccoli track covers one stalk and tofu one piece. In the difficult
 
 Risk is **HIGH**. Restoring equivalent full-food initialization and the study's complete-mask correction interface would require a supported mask/multi-point initializer and corresponding object-pointer path, likely graph re-export plus validation, rather than simply assigning four IDs. Feeding reviewed pixels only to the memory encoder while retaining a point-derived pointer was not used as an unvalidated workaround. That conversion/integration work was not undertaken. SampleEvent/correction integration remains unvalidated. These results reject this supplied untuned integration as a replacement; they do not prove that every CoreML conversion or EdgeTAM architecture must have the same quality problem.
 
-Evidence: [primary review](../results/apple_tracking_comparison/primary/edgetam_coreml/visual_review.png), [difficult review](../results/apple_tracking_comparison/difficult/edgetam_coreml/visual_review.png), [relocated broccoli at 859](../results/apple_tracking_comparison/difficult/edgetam_coreml/broccoli_859.png), [dropout at 811–814](../results/apple_tracking_comparison/difficult/edgetam_coreml/broccoli_dropout_811_814.png). These are assistant visual judgments, not researcher sign-off.
+Evidence: [primary review](../../results/apple_tracking_comparison/primary/edgetam_coreml/visual_review.png), [difficult review](../../results/apple_tracking_comparison/difficult/edgetam_coreml/visual_review.png), [relocated broccoli at 859](../../results/apple_tracking_comparison/difficult/edgetam_coreml/broccoli_859.png), [dropout at 811–814](../../results/apple_tracking_comparison/difficult/edgetam_coreml/broccoli_dropout_811_814.png). These are assistant visual judgments, not researcher sign-off.
 
 ## EfficientTAM ONNX
 
@@ -135,7 +137,7 @@ Risk is **HIGH**: a new Python/runtime environment, five sessions, mixed-provide
 
 ## Broccoli stress-test comparison
 
-The [focused frame-859 image](../results/apple_tracking_comparison/difficult/broccoli_859.png) shows RGB / SAM2 / EdgeTAM MPS / EfficientTAM without labels covering the food. These are visible output comparisons, not manual ground-truth masks.
+The [focused frame-859 image](../../results/apple_tracking_comparison/difficult/broccoli_859.png) shows RGB / SAM2 / EdgeTAM MPS / EfficientTAM without labels covering the food. These are visible output comparisons, not manual ground-truth masks.
 
 | Backend | Main group at 859 | Moved piece at 859 | Important failure | Potential Condition B harm |
 |---|---|---|---|---|
@@ -152,7 +154,7 @@ Here “EdgeTAM” in the preceding diagnostic comparison refers to the earlier 
 
 ## Provisional visual review and researcher checklist
 
-Representative inspections: 0, 30, 60, 90, 119 and 740, 770, 800, 801, 820, 840, 859. These tables are assistant judgments from those images; they are not a human researcher's completed assessment. The [blank manual checklist](../results/apple_tracking_comparison/researcher_review.md) and `assistant_visual_review.json` preserve that distinction. Potential Condition B harm is an inference from mask behavior; no participant study was run as part of this benchmark.
+Representative inspections: 0, 30, 60, 90, 119 and 740, 770, 800, 801, 820, 840, 859. These tables are assistant judgments from those images; they are not a human researcher's completed assessment. The [blank manual checklist](../../results/apple_tracking_comparison/researcher_review.md) and `assistant_visual_review.json` preserve that distinction. Potential Condition B harm is an inference from mask behavior; no participant study was run as part of this benchmark.
 
 | Primary backend | Rice | Broccoli | Tofu | Chicken | Worst visible issue / frame | Material Condition B harm observed |
 |---|---|---|---|---|---|---|
@@ -172,9 +174,9 @@ Status/confidence warnings are backend-specific: SAM2 diagnostics, EdgeTAM's min
 
 ## Videos and reproducibility
 
-There are eight per-backend `tracking.mp4` files, including the new native CoreML videos at `results/apple_tracking_comparison/primary/edgetam_coreml/tracking.mp4` and `results/apple_tracking_comparison/difficult/edgetam_coreml/tracking.mp4`. Both new movies were decoded through all 120 frames. The existing [difficult side-by-side movie](../results/apple_tracking_comparison/difficult/side_by_side.mp4) is retained unchanged in its original SAM2 / EdgeTAM MPS / EfficientTAM order; use the separate CoreML evidence images above for the new comparison. Every movie uses the same semantic labels, stable-ID colors, opacity, source frame numbers and 30-FPS playback. MP4 encoding uses `mp4v`. No full-length comparison was rendered.
+There are eight per-backend `tracking.mp4` files, including the new native CoreML videos at `results/apple_tracking_comparison/primary/edgetam_coreml/tracking.mp4` and `results/apple_tracking_comparison/difficult/edgetam_coreml/tracking.mp4`. Both new movies were decoded through all 120 frames. The existing [difficult side-by-side movie](../../results/apple_tracking_comparison/difficult/side_by_side.mp4) is retained unchanged in its original SAM2 / EdgeTAM MPS / EfficientTAM order; use the separate CoreML evidence images above for the new comparison. Every movie uses the same semantic labels, stable-ID colors, opacity, source frame numbers and 30-FPS playback. MP4 encoding uses `mp4v`. No full-length comparison was rendered.
 
-Inputs, weights, virtual environments and outputs are ignored local artifacts. Optional experimental packages are pinned separately in `requirements-apple-video-mps-eval.txt`, `requirements-apple-video-onnx-eval.txt` and `requirements-apple-video-coreml-eval.txt`. The study `.venv` and root dependency lists were not upgraded in this comparison. Model snapshots are pinned above; `.cache/apple_tracking_eval/models.json` records them, and each evaluated model's `path.txt` points at its local snapshot. RepViT metadata's `refs/main` cache entry points to the pinned config revision, preventing Transformers' incidental default-config serialization from attempting a network lookup.
+Inputs, weights, virtual environments and outputs are ignored local artifacts. Optional experimental packages are pinned separately in `benchmarks/requirements/requirements-apple-video-mps-eval.txt`, `benchmarks/requirements/requirements-apple-video-onnx-eval.txt` and `benchmarks/requirements/requirements-apple-video-coreml-eval.txt`. The study `.venv` and root dependency lists were not upgraded in this comparison. Model snapshots are pinned above; `.cache/apple_tracking_eval/models.json` records them, and each evaluated model's `path.txt` points at its local snapshot. RepViT metadata's `refs/main` cache entry points to the pinned config revision, preventing Transformers' incidental default-config serialization from attempting a network lookup.
 
 Exact commands used for the evaluated alternatives, after local assets are available:
 
@@ -197,7 +199,7 @@ caffeinate -i .cache/apple_tracking_eval/coreml-venv/bin/python \
   -m tools.compare_apple_tracking --backend edgetam_coreml --segment difficult
 ```
 
-For a fresh checkout, create that separate Python 3.12 environment from `requirements-apple-video-coreml-eval.txt`, download the pinned four packages, and copy the snapshot's `models/*.mlpackage` directories with symlinks dereferenced into `.cache/apple_tracking_eval/edgetam_coreml/materialized/`. Reuse the already prepared benchmark inputs and reviewed masks. No model conversion is required to reproduce this measured, point-initialized integration.
+For a fresh checkout, create that separate Python 3.12 environment from `benchmarks/requirements/requirements-apple-video-coreml-eval.txt`, download the pinned four packages, and copy the snapshot's `models/*.mlpackage` directories with symlinks dereferenced into `.cache/apple_tracking_eval/edgetam_coreml/materialized/`. Reuse the already prepared benchmark inputs and reviewed masks. No model conversion is required to reproduce this measured, point-initialized integration.
 
 ```bash
 .venv/bin/python -m tools.compare_apple_tracking --summarize

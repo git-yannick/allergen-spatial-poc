@@ -1,3 +1,5 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # Cutie small tracking comparison
 
 **Recommendation: SWITCH TO CUTIE-SMALL.** The zero-intervention runs measured **2.66 FPS primary / 3.08 FPS difficult**, versus the optimized SAM2 preset's existing **1.77 / 1.90 FPS**. This is approximately **50% / 62% faster**. All four foods remain at least ACCEPTABLE in assistant visual review, and both broccoli regions are retained through source frame 859. This is a benchmark decision: the production backend and experiment suite remain unchanged.
@@ -49,7 +51,7 @@ The zero-intervention Cutie run **retains the main group and relocated piece at 
 
 Cutie is not artifact-free. There are temporary false connections/support on chopsticks while moving broccoli, notably a strip crossing the tofu region at **820**. The optimized reference also has its accepted temporary bridge during manipulation; Cutie's clean-frame relocation coverage is not materially worse in this review. There is no persistent hand/background takeover or false connecting region evident at 859. Broccoli is **ACCEPTABLE**, not GOOD, on the difficult clip.
 
-The focused comparison is [broccoli_859.png](../results/cutie_comparison/review/broccoli_859.png). Context is retained in `review/difficult_1.png` through `_3.png`. Inspection frames include 770, 798, 801, 811, 820, 840 and 859. These images compare predictions against RGB; they are not manual ground-truth masks or recall measurements.
+The focused comparison is [broccoli_859.png](../../results/cutie_comparison/review/broccoli_859.png). Context is retained in `review/difficult_1.png` through `_3.png`. Inspection frames include 770, 798, 801, 811, 820, 840 and 859. These images compare predictions against RGB; they are not manual ground-truth masks or recall measurements.
 
 ## Occlusion behavior
 
@@ -104,15 +106,15 @@ The remaining work is a new tracker lifecycle/memory manager, maintaining the MP
 
 ## Artifacts and reproduction
 
-- [Primary Cutie video](../results/cutie_comparison/cutie_small/primary/tracking.mp4)
-- [Difficult Cutie video](../results/cutie_comparison/cutie_small/difficult/tracking.mp4)
-- [Difficult optimized SAM2 vs Cutie video](../results/cutie_comparison/difficult_sam2_vs_cutie.mp4), with labeled left/right columns
+- [Primary Cutie video](../../results/cutie_comparison/cutie_small/primary/tracking.mp4)
+- [Difficult Cutie video](../../results/cutie_comparison/cutie_small/difficult/tracking.mp4)
+- [Difficult optimized SAM2 vs Cutie video](../../results/cutie_comparison/difficult_sam2_vs_cutie.mp4), with labeled left/right columns
 - `results/cutie_comparison/comparison.json`, per-run `summary.json`, `paging.json`, cached masks and consistency files
 - `results/cutie_comparison/assistant_visual_review.json`, `environment.json`, and the separate correction-diagnostic artifacts
 
 Movies use the same project renderer, semantic labels, stable-ID colors, translucent masks, source frame numbers, 30-FPS playback and `mp4v` encoding. Each main/side-by-side movie decodes all 120 frames. No full 863-frame movie was rendered. Frame zero displays the reviewed initialization, as in the shared experimental harness.
 
-The optional dependencies are pinned in `requirements-vision-cutie-eval.txt`; source and weights are ignored local cache artifacts. The checkpoint is loaded explicitly with `model=small`. `checkpoint_config_audit.json` records normalization of an initially unused eval-config default filename in metadata; the actual loaded path, strict key matching and checkpoint hash always identified the small checkpoint.
+The optional dependencies are pinned in `benchmarks/requirements/requirements-vision-cutie-eval.txt`; source and weights are ignored local cache artifacts. The checkpoint is loaded explicitly with `model=small`. `checkpoint_config_audit.json` records normalization of an initially unused eval-config default filename in metadata; the actual loaded path, strict key matching and checkpoint hash always identified the small checkpoint.
 
 After the pinned source, checkpoint and isolated dependency are available, run from the repository root:
 

@@ -1,3 +1,5 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # CUTIE B_10 ROI plus internal resolution
 
 Recorded-clip recommendation: **B_288**. Production remains **ROI off, internal resize -1**.
@@ -155,7 +157,7 @@ MPS live/driver values are synchronized allocator samples, not guaranteed true p
 
 Artifacts: `results/cutie_roi_resolution/results.json`, `timings.csv`, `timing_frames.csv`, `quality.csv`, `quality_frames.csv`, `decision.csv`, `coordinate_validation.json`, `coordinate_resolution.json`, `integrity.json`, `recommended_roi_resolution.yaml`, `native_B_vs_selected.mp4`. Video includes both original clips with full RGB, semantic masks/IDs, ROI boundary and source frame numbers. Rendering uses cached masks only.
 
-Reproduction commands and candidate selection are documented in [`benchmarks/CUTIE_ROI_RESOLUTION.md`](../benchmarks/CUTIE_ROI_RESOLUTION.md).
+Reproduction commands and candidate selection are documented in [`benchmarks/CUTIE_ROI_RESOLUTION.md`](../../benchmarks/CUTIE_ROI_RESOLUTION.md).
 
 Selection detail: B_320 preserved quality/corrections but gained **9.87%**, just below the predeclared 10% gate. That small threshold difference is within observed run variation; it is not evidence that B_320 is intrinsically unsuitable. B_288 gained **16.22%** over fresh native B and **7.45%** over native C, while keeping 32 more pixels of vertical crop margin on each side. C retains higher native pixel density. Both B downscales passed the quality/correction gates; choose 288 as the higher-throughput experimental candidate, without claiming reliable 4 FPS.
 

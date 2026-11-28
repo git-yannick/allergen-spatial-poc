@@ -1,6 +1,8 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # Tracking video export validation — 2026-11-12
 
-> **HISTORICAL — optical-flow benchmark-video exporter validation.** These commands, counts, and playback checks record the implementation stage shown below; they do not describe current SAM 2 tracking quality or a newly run test suite. Current instructions: [BENCHMARKS.md](BENCHMARKS.md). Preferred tracker: [SAM2_TRACKING.md](SAM2_TRACKING.md).
+> **HISTORICAL — optical-flow benchmark-video exporter validation.** These commands, counts, and playback checks record the implementation stage shown below; they do not describe current SAM 2 tracking quality or a newly run test suite. Current instructions: [BENCHMARKS.md](../BENCHMARKS.md). Preferred tracker: [SAM2_TRACKING.md](../SAM2_TRACKING.md).
 
 Implemented visualization-only exports in `src/benchmarking/tracking_rendering.py`, the new `tools/render_tracking.py` CLI, and the `--render-videos` option in the existing benchmark CLI. README instructions and rendering tests were added. No tracking, segmentation/inference, temporal scoring, or metric implementation was modified.
 

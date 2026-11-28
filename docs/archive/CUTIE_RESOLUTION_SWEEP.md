@@ -1,3 +1,5 @@
+> **Historical research record.** Measurements and implementation statements below describe that recorded stage, not current installation instructions. Use [Getting started](../GETTING_STARTED.md) and [Project overview](../PROJECT_OVERVIEW.md) for the live CUTIE study. Referenced local results are not included in Git.
+
 # CUTIE internal-resolution sweep
 
 **Recommended `max_internal_size`: -1.** Keep the unchanged full-resolution baseline. Neither reduction passes the combined speed/fidelity criteria.
@@ -115,7 +117,7 @@ MPS live/driver counters are synchronized stage-boundary samples, not true peaks
 
 ## Reproduction and artifacts
 
-Exact commands and metric definitions: [`benchmarks/CUTIE_RESOLUTION.md`](../benchmarks/CUTIE_RESOLUTION.md).
+Exact commands and metric definitions: [`benchmarks/CUTIE_RESOLUTION.md`](../../benchmarks/CUTIE_RESOLUTION.md).
 Results: `results/cutie_resolution/results.json`, `timings.csv`, `quality.csv`, `quality_aggregate.csv`, `quality_frames.csv`, `pareto.csv`, per-run `measurement.json`/`sweep.json`, saved job orders, frozen screening evidence and `selection.json`.
 Side-by-side cached videos and worst/manipulation/final contact images: `results/cutie_resolution/visuals/screening/`; same-commit comparisons: `visuals/corrections/`. Each MP4 uses mp4v and was decoded through all 120 frames. Full-pipeline runs keep their existing videos and mask archives under `final/size_*/<role>/full-pipeline/rep_*/pipeline/`.
 Only new resolution-specific benchmark, analysis, rendering/report, manifest, tests and documentation files were added. Production adapter/configuration and existing benchmark source/results remain unchanged.

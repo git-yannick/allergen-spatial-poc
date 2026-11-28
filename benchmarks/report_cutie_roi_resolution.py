@@ -164,7 +164,7 @@ def report(root,manifest_path,path):
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('--output',type=Path,default=Path('results/cutie_roi_resolution'))
     p.add_argument('--manifest',type=Path,default=Path('benchmarks/cutie_roi_resolution.yaml'))
-    p.add_argument('--report',type=Path,default=Path('docs/CUTIE_ROI_RESOLUTION_COMPARISON.md'))
+    p.add_argument('--report',type=Path,default=Path('docs/archive/CUTIE_ROI_RESOLUTION_COMPARISON.md'))
     a=p.parse_args();report(a.output,a.manifest,a.report)
 
 

@@ -1,5 +1,7 @@
 # SAM 2 tracking: measured study preset
 
+This guide covers the retained recorded-video SAM2 path. The current webcam study uses CUTIE; its setup is in [Getting started](GETTING_STARTED.md). Measurements below retain their original scope.
+
 This work targets tracking reliability and runtime only. The [architecture overview](PROJECT_OVERVIEW.md) remains authoritative; [SAM2_TRACKING.md](SAM2_TRACKING.md) describes initialization, controls and the official predictor integration. No recognition model, MealState logic, sensor simulation, dataset preparation/evaluation or optical-flow algorithm was changed. Existing reviewed lunch masks initialize all measurements; Grounding DINO/image segmentation is not run.
 
 ## Recommended workstation preset
