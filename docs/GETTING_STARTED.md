@@ -43,7 +43,7 @@ PYTORCH_ENABLE_MPS_FALLBACK=0 .venv/bin/python -m tools.run_experiment \
   --config configs/study_live_meal.yaml --mode webcam --record-camera
 ```
 
-The terminal prints the local researcher and participant URLs, including access tokens. The researcher page opens automatically. Both participant links are available in the researcher interface; use the assigned condition on a second display attached to this computer. The server binds only to `127.0.0.1`; another computer/phone cannot use these loopback links. A uses sensor results only; B adds the camera, distinct food colors/names, sample markers and a side legend.
+The terminal prints the local researcher and participant URLs, including access tokens. The researcher page opens automatically. Clear samples complete automatically; only uncertain assignments need researcher review. There is no target-allergen input. Both participant links are available in the researcher interface; use the assigned condition on a second display attached to this computer. The server binds only to `127.0.0.1`; another computer/phone cannot use these loopback links. A uses sensor results only; B adds the camera, distinct food colors/names, sample markers and a side legend.
 
 Grant macOS Camera access to the launching application when prompted. If needed, check System Settings → Privacy & Security → Camera. Close other applications that hold the camera. Use `--camera-index 1` if the external camera has a different index:
 
@@ -52,7 +52,7 @@ Grant macOS Camera access to the launching application when prompted. If needed,
 ./scripts/start_study.sh --camera-index 1
 ```
 
-Configure participant ID, condition, food labels/count, contamination and sensor behavior in the researcher page. Detect food on one frozen frame, review/edit every region, start tracking, and begin the trial. See the complete [operator checklist](RESEARCHER_WORKFLOW.md). No meal-specific code changes or private recordings are required.
+Configure participant ID, condition, food labels/count and sensor behavior in the researcher page. Detect food on one frozen frame, review/edit every region, and Accept All. Choose a clean trial or select the contaminated food region, Confirm ground truth, start tracking and begin the trial. Contamination follows its selected disconnected food region; uncertain tracking requires review. See [Moving ground truth](MOVING_GROUND_TRUTH.md). See the complete [operator checklist](RESEARCHER_WORKFLOW.md). No meal-specific code changes or private recordings are required.
 
 ## Recording, results and shutdown
 
@@ -101,7 +101,9 @@ A complete scripted A/B check, without opening a browser or server:
 | `Address already in use` | Stop the previous server in its terminal with Ctrl+C, or use `./scripts/start_study.sh --port 8766`. No process is killed automatically. |
 | Old UI after an update | Stop the old server, run setup if dependencies changed, restart and reopen the newly printed links. |
 | Automatic masks miss a food | Edit/draw the mask on the frozen frame and review all regions before acceptance. |
-| Sample association is unclear | Move hands/utensils away before Finish Sample; use researcher Override afterwards when needed. |
+| Sample association is unclear | Use Change location and click the source in the captured BEFORE image, then Looks correct. See [guided review](GUIDED_SAMPLE_REVIEW.md). |
+| Point is set but Looks correct is disabled | The original food-area identity is unresolved. Match the sampled area to A/B/etc. in the reference image shown on the card. Leave it pending if the physical source cannot be identified. |
+| Initialization image or automatic food regions need a fresh start | In Food regions select **New frame & detect again**. A newer camera image is frozen and all foods are detected again. Review masks and allergen locations again; old approvals do not carry over. |
 
 Run an offline installation check without opening the camera:
 

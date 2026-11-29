@@ -9,6 +9,7 @@ import platform
 
 import cv2
 import numpy as np
+from .local_ground_truth import AUDIT_FIELDS
 
 
 CSV_FIELDS = ["trial_id", "sample_id", "timestamp", "frame_index", "x", "y", "component_id",
@@ -21,6 +22,7 @@ CSV_FIELDS += ["meal_state_before", "meal_state_after", "sample_origin_region_re
 CSV_FIELDS += ["timestamp_start", "timestamp_complete", "detection_status", "researcher_confirmed",
                "researcher_corrected", "review_decision", "coordinate_frame", "normalized_frame_xy",
                "component_relative_xy", "component_reference_bbox"]
+CSV_FIELDS += AUDIT_FIELDS
 
 
 def utc_now():
@@ -112,7 +114,7 @@ class TrialLogger:
             for sample in self.state["samples"]:
                 row = {**sample, "trial_id": self.trial_id,
                        "component_id": sample["food_component_id"], "component_label": sample["food_component_label"]}
-                writer.writerow({key: row.get(key) for key in CSV_FIELDS})
+                writer.writerow({key: json.dumps(row.get(key)) if isinstance(row.get(key),(dict,list)) and key in AUDIT_FIELDS else row.get(key) for key in CSV_FIELDS})
         os.replace(temp, path)
 
     def save_meal_state(self, state, frame):

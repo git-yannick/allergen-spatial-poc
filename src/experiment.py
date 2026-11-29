@@ -15,6 +15,7 @@ import uuid
 import yaml
 
 from .config import DEFAULTS
+from .local_ground_truth import AUDIT_FIELDS
 from .data_logger import TrialLogger, utc_now
 from .sensor_simulation import ConfigurableSensorSimulator, RESULTS
 
@@ -58,6 +59,9 @@ def load_study(path):
     for key, scenario in scenarios.items():
         identifier(key, 'scenario_id')
         if not isinstance(scenario, dict): raise ValueError('Each scenario must be a mapping')
+        if 'ground_truth' in scenario:
+            from .local_ground_truth import validate_truth
+            validate_truth(scenario['ground_truth'],scenario.get('components',[]))
         if not isinstance(scenario.get('target_allergen'), str) or not scenario['target_allergen'].strip():
             raise ValueError('Each scenario needs a target_allergen')
         if not isinstance(scenario.get('components'), list) or not scenario['components'] or any(not isinstance(x,str) or not x for x in scenario['components']):
@@ -93,6 +97,11 @@ def validate_order(order, scenarios):
 
 
 def scenario_sensor(scenario):
+    if scenario.get('ground_truth',{}).get('mode') in {'local_2d','subregion_2d'}:
+        from .sensor_simulation import FoodRegionSensorSimulator
+        truth={label:dict(allergen_present=False) for label in scenario['components']}
+        return FoodRegionSensorSimulator(truth,scenario['target_allergen'],scenario.get('seed',7),
+            scenario.get('sensor_plan'),ground_truth=scenario['ground_truth'])
     if scenario.get('food_truth') is not None:
         from .sensor_simulation import FoodRegionSensorSimulator
         return FoodRegionSensorSimulator(scenario['food_truth'],scenario['target_allergen'],scenario.get('seed',7),scenario.get('sensor_plan'))
@@ -182,7 +191,10 @@ class StudySession:
         self.runtime_factory, self.clock = runtime_factory or create_runtime, clock
         self.runtime = self.logger = self.trial = None
         self.sample_correction = None
+        self.sample_assignment = None
         self.surface_monitor = None
+        self.ground_truth_setup = None
+        self.ground_truth_review = False
         self._started = None
         self.save()
         self.event('session_created')
@@ -201,7 +213,10 @@ class StudySession:
         self.runtime_factory, self.clock = runtime_factory or create_runtime, clock
         self.runtime = self.logger = self.trial = None
         self.sample_correction = None
+        self.sample_assignment = None
         self.surface_monitor = None
+        self.ground_truth_setup = None
+        self.ground_truth_review = False
         self._started = None
         # Vision memory cannot be reconstructed safely mid-manipulation. Preserve
         # the interrupted attempt, then let the researcher retry that order entry.
@@ -243,9 +258,12 @@ class StudySession:
         self.save()
 
     def prepare_trial(self):
-        self.sample_correction = None
         if self.trial and self.trial.phase not in {'COMPLETE', 'CANCELLED', 'INTERRUPTED'}:
             raise ValueError('Finish or cancel the current trial before advancing')
+        self.sample_correction = None
+        self.sample_assignment = None
+        self.ground_truth_setup = None
+        self.ground_truth_review = False
         if self.surface_monitor: self.surface_monitor.close(); self.surface_monitor = None
         if self.runtime: self.runtime.close(); self.runtime = None
         index = self.record.next_order_index
@@ -259,6 +277,16 @@ class StudySession:
         self._started = None
         self._save_trial()
         self.runtime = self.runtime_factory(self.record.mode, scenario, scenario_sensor(scenario), self.logger)
+        self.runtime.sampler.allow_manual_fallback=self.record.config.get('sample_review_mode') in {'guided','assisted'}
+        self.ground_truth_setup = None
+        if scenario.get('ground_truth',{}).get('mode') in {'local_2d','subregion_2d'}:
+            from .local_ground_truth import LocalGroundTruthSetup
+            if scenario['ground_truth']['mode']=='subregion_2d':
+                from .subregion_ground_truth import SubregionGroundTruthSetup
+                self.ground_truth_setup=SubregionGroundTruthSetup(scenario['ground_truth'])
+                self.runtime.sampler.ground_truth_provider=self.ground_truth_setup
+            else:self.ground_truth_setup=LocalGroundTruthSetup(scenario['ground_truth'])
+            self._save_ground_truth('created')
         from .surface_changes import SurfaceChangeMonitor
         self.surface_monitor = SurfaceChangeMonitor(self.logger)
         self.surface_monitor.set_enabled(self.trial.surface_changes_enabled)
@@ -309,9 +337,142 @@ class StudySession:
             self.logger.event('study_action', action=action, actor=actor, trial_elapsed=self.elapsed(), **fields)
         else: self.event('study_action', action=action, actor=actor, **fields)
 
+    def _ground_truth_context(self, require_review=True):
+        reviewing=self.ground_truth_review and self.ground_truth_setup and self.ground_truth_setup.data['mode']=='subregion_2d'
+        if not self.ground_truth_setup or not self.runtime or self.trial.phase not in ({'PREPARING','SAMPLING'} if reviewing else {'PREPARING'}):
+            raise ValueError('Allergen areas can only be changed during initial meal setup')
+        runtime=self.runtime
+        if getattr(runtime,'live_preview',False):
+            if runtime.worker.initialized and not reviewing or not runtime.review or runtime.frozen is None:
+                raise ValueError('Prepare and review the meal before marking allergen areas; areas lock when tracking starts')
+            if runtime.stage in {'INITIALIZING','CORRECTING','FREEZING CORRECTION'}:
+                raise ValueError('Wait for the current tracking command before editing allergen areas')
+            if runtime.food_detector.busy or runtime.editor.active:
+                raise ValueError('Finish food detection or food drawing first')
+            frame,components=runtime.frozen.frame,runtime.review_components
+            reviewed=all(runtime.mask_reviewed.get(c.component_id,False) for c in components)
+        else:
+            frame,components=runtime.frame,runtime.components
+            reviewed=runtime.ready
+        if require_review and not reviewing and (not components or any(not c.area for c in components) or not reviewed):
+            raise ValueError('Review and accept all food regions before setting ground truth')
+        return frame,components
+
+    def _save_ground_truth(self, change):
+        setup=self.ground_truth_setup
+        if setup is None:return
+        self.trial.scenario['ground_truth']=deepcopy(setup.data)
+        self.runtime.sampler.sensor.configure_local_ground_truth(setup.data)
+        if setup.data['confirmed']:
+            self.trial.scenario['ground_truth_decision']='DO_NOT_EAT' if setup.data['contaminated_regions'] else 'EAT'
+        self.logger.state['local_ground_truth']=deepcopy(setup.data)
+        self.logger._json(self.logger.path/'ground_truth.json',setup.data)
+        self.logger.event('local_ground_truth_updated',change=change,revision=setup.revision,ground_truth=deepcopy(setup.data))
+        self._save_trial()
+
+    def update_ground_truth(self, command, data):
+        if command=='review':
+            if (not self.ground_truth_setup or self.ground_truth_setup.data['mode']!='subregion_2d' or
+                self.trial.phase not in {'PREPARING','SAMPLING'} or self.runtime.sampler.pending):
+                raise ValueError('Finish the active sample before reviewing the allergen region')
+            if not getattr(self.runtime,'live_preview',False):raise ValueError('Use the camera review to confirm a moving region')
+            if not self.runtime.worker.initialized:raise ValueError('Wait for tracking to initialize before reviewing its regions')
+            self.close_sample_correction();self.runtime.freeze_setup();self.ground_truth_review=True
+            self.action('ground_truth_review_started');return
+        frame,components=self._ground_truth_context(command not in {'trial','clear','cancel'})
+        setup=self.ground_truth_setup
+        moving=setup.data['mode']=='subregion_2d'
+        if moving:setup.prepare_reference(frame,components)
+        if self.ground_truth_review and command in {'trial','clear'}:
+            raise ValueError('Reconfirm the configured contaminated region; use a new trial to change the scenario')
+        if command=='trial':setup.set_contaminated(data.get('contaminated'))
+        elif command=='select' and moving:
+            setup.select(data.get('component_id'),data.get('subregion_id'),components,False if data.get('append') else data.get('region_id'))
+        elif command=='select_point' and moving:
+            setup.select_point(data.get('component_id'),[data.get('x'),data.get('y')],components,False if data.get('append') else data.get('region_id'))
+        elif command=='draw':setup.begin(data.get('component_id'),components,data.get('region_id'))
+        elif command=='point':setup.point(data.get('x'),data.get('y'),frame.image.shape[:2])
+        elif command=='save':setup.save_area(frame,components)
+        elif command=='cancel':setup.drawing=None;setup.revision+=1
+        elif command=='clear':
+            region_id=data.get('region_id')
+            setup.data['contaminated_regions']=[r for r in setup.data['contaminated_regions'] if region_id and r['region_id']!=region_id]
+            setup.drawing=None;setup.changed()
+        elif command=='confirm':
+            setup.confirm(frame,components)
+            self.logger.save_image('ground_truth_reference.png',frame.image)
+            if moving:
+                reference=f'ground_truth/references/revision_{setup.revision:03d}/frame.png'
+                self.logger.save_image(reference,frame.image)
+                setup.set_reference_image(reference)
+        else:raise ValueError('Unknown ground truth action')
+        self._save_ground_truth(command)
+        if command=='confirm' and self.ground_truth_review:
+            self.ground_truth_review=False
+            self.runtime.review=False;self.runtime.stage='TRACKING';self.runtime.frozen=None
+            self.runtime.worker.paused.clear()
+            self.runtime.message='Allergen region confirmed; tracking resumed.'
+            self.runtime._write_metadata()
+            self.action('ground_truth_review_confirmed',source_frame=frame.index)
+
+    def observe_ground_truth(self):
+        setup=self.ground_truth_setup
+        if setup is None or setup.data['mode']!='subregion_2d' or not self.runtime:return
+        runtime=self.runtime
+        if getattr(runtime,'live_preview',False):
+            result=runtime.worker.latest()
+            if result is None:return
+            frame,components=result.packet.frame,list(result.components)
+        else:frame,components=runtime.frame,runtime.components
+        previous=setup.state()['tracking_status']
+        setup.observe(frame,components)
+        current=setup.state()['tracking_status']
+        if current!=previous:
+            self.logger.event('ground_truth_tracking_status_changed',status=current,frame_index=frame.index,warning=setup.state()['tracking_warning'])
+
+    def invalidate_ground_truth(self, clear=False):
+        if self.ground_truth_setup and self.trial.phase=='PREPARING' and not getattr(getattr(self.runtime,'worker',None),'initialized',False):
+            self.ground_truth_setup.invalidate(clear)
+            self._save_ground_truth('reference_changed' if clear else 'food_masks_changed')
+
+    def ground_truth_state(self):
+        if self.ground_truth_setup is None:return dict(enabled=False)
+        try:
+            frame,components=self._ground_truth_context(False)
+            ready=bool(components) and all(c.area for c in components)
+            if getattr(self.runtime,'live_preview',False):ready &= all(self.runtime.mask_reviewed.get(c.component_id,False) for c in components)
+            if self.ground_truth_review:ready=True
+            if ready and self.ground_truth_setup.data['mode']=='subregion_2d':self.ground_truth_setup.prepare_reference(frame,components)
+            state=self.ground_truth_setup.state()
+            state.update(editable=True,food_masks_ready=ready,
+                foods=[dict(id=c.component_id,label=c.label) for c in components])
+        except ValueError:
+            state=self.ground_truth_setup.state()
+            state.update(editable=False,food_masks_ready=False,foods=[])
+        state['reviewing']=self.ground_truth_review
+        return state
+
+    def ground_truth_overlay(self):
+        if not self.ground_truth_setup or not self.ground_truth_state().get('editable'):return None
+        return self.ground_truth_setup.state()
+
+    def tracking_key(self, key):
+        if self.ground_truth_setup and self.ground_truth_setup.drawing:
+            raise ValueError('Save or cancel the allergen area before editing food regions')
+        if key==ord('a') and self.ground_truth_setup and not getattr(getattr(self.runtime,'worker',None),'initialized',False):
+            frame,components=self._ground_truth_context()
+            self.ground_truth_setup.ensure_ready(frame,components)
+        editing=bool(getattr(getattr(self.runtime,'editor',None),'active',False))
+        self.runtime.key(key)
+        if key in {ord('c'),ord('b')} or key==13 and editing:self.invalidate_ground_truth()
+        if key in {ord('f'),ord('e')}:self.invalidate_ground_truth(clear=True)
+        self.action('tracking_key',key=key)
+
     def begin(self):
         if not self.trial or self.trial.phase!='PREPARING' or not self.runtime.ready:
             raise ValueError('Prepare the meal and accept the tracking masks first')
+        if self.ground_truth_setup and not self.ground_truth_setup.data['confirmed']:
+            raise ValueError('Confirm ground truth before beginning the trial')
         self.trial.phase, self.trial.start_time = 'SAMPLING', utc_now()
         self._started = self.clock()
         self.action('trial_started'); self._save_trial()
@@ -320,6 +481,7 @@ class StudySession:
         if not self.trial or self.trial.phase!='SAMPLING': raise ValueError('Sampling is not available')
         if not self.runtime.ready: raise ValueError('Accept the tracking mask review before sampling')
         pending = self.runtime.start()
+        self.sample_assignment = None
         self.trial.sample_timings[str(pending.sample_id)] = {'started_seconds':self.elapsed(), 'started_at':utc_now()}
         self.action('sample_started', actor, sample_id=pending.sample_id); self._save_trial()
 
@@ -332,15 +494,26 @@ class StudySession:
         self.action('sample_after_captured', detection_status=result.status); self._save_trial()
         from .researcher_sampling import remember_automatic
         remember_automatic(self.runtime.sampler)
+        if self.record.config.get('sample_review_mode') in {'guided','assisted'}:
+            from .sample_assignment import SampleAssignmentReview
+            assisted=self.record.config['sample_review_mode']=='assisted'
+            warning=bool(self.ground_truth_setup and self.ground_truth_setup.state().get('tracking_warning'))
+            self.sample_assignment=SampleAssignmentReview(self.runtime.sampler,assisted,warning)
+            if assisted and not self.sample_assignment.review_required:
+                return self.sample_review(automatic=True)
         if self.record.config.get('sample_review_mode','manual')=='automatic':
             return self.sample_review(automatic=True)
 
     def sample_review(self, accept=True, automatic=False):
         if not self.trial or self.trial.phase!='SAMPLING': raise ValueError('No active trial')
         pending=self.runtime.sampler.pending
+        if accept and self.record.config.get('sample_review_mode') in {'guided','assisted'} and pending and pending.final_event is None:
+            if self.sample_assignment is None:raise ValueError('Capture AFTER before reviewing the sample')
+            self.sample_assignment.confirm(automatic=automatic)
         if accept and not automatic and getattr(self.runtime.sampler.sensor,'mode',None)=='per_food' and pending and pending.selected_region_index is None and not (pending.analysis and pending.analysis.component_id):
             raise ValueError('Choose the sampled food region and location before confirming its simulated result')
         event = self.runtime.sampler.accept(automatic=automatic) if accept else self.runtime.sampler.cancel('Researcher rejected association', rejected=True)
+        self.sample_assignment=None
         evaluation=getattr(self.runtime.sampler.sensor,'last_evaluation',None)
         if accept and evaluation is not None:
             event.comparison_metadata['simulated_sensor']=deepcopy(evaluation)
@@ -358,15 +531,17 @@ class StudySession:
 
     def open_sample_correction(self, sample_id):
         if not self.runtime:raise ValueError('No active trial evidence is available')
+        if self.record.config.get('sample_review_mode') in {'guided','assisted'} and self.runtime.sampler.pending:
+            raise ValueError('Finish the active sample before opening historical corrections')
         if getattr(self.runtime,'review',getattr(getattr(self.runtime,'app',None),'review',False)):raise ValueError('Finish the food-mask review before opening a completed sample')
         from .completed_sample_review import CompletedSampleReview
         self.sample_correction=CompletedSampleReview(self,int(sample_id))
         self.action('completed_sample_review_opened',sample_id=int(sample_id))
 
-    def correct_completed_sample(self, sample_id, x, y, component_id=None):
+    def correct_completed_sample(self, sample_id, x, y, component_id=None,subregion_id=None):
         if not self.sample_correction or self.sample_correction.event.sample_id!=int(sample_id):
             raise ValueError('Open this completed sample before correcting its captured location')
-        event=self.sample_correction.apply(self,int(x),int(y),component_id)
+        event=self.sample_correction.apply(self,int(x),int(y),component_id,subregion_id)
         self._save_trial()
         return event
 
@@ -376,6 +551,7 @@ class StudySession:
     def sample_cancel(self):
         if not self.runtime: raise ValueError('No active trial')
         event = self.runtime.sampler.cancel()
+        self.sample_assignment=None
         self.action('sample_cancelled', sample_id=event.sample_id); self._save_trial()
 
     def finish_sampling(self):
@@ -414,6 +590,7 @@ class StudySession:
         if not self.trial or self.trial.phase in {'COMPLETE','CANCELLED','INTERRUPTED'}: raise ValueError('No active trial to cancel')
         if self.runtime:
             self.runtime.pause(); self.runtime.sampler.abort_pending(reason)
+        self.sample_assignment=None
         self.trial.phase, self.trial.stop_time = 'CANCELLED', utc_now()
         self.action('trial_cancelled', reason=reason); self._save_trial()
         # Order index stays put: researcher retries the same configured trial.
@@ -442,6 +619,7 @@ SAMPLE_COLUMNS = ['participant_id','session_id','trial_id','scenario_id','condit
                   'timestamp','timestamp_start','timestamp_complete','started_seconds','confirmed_seconds',
                   'component_id','semantic_label','x','y','sensor_result','researcher_corrected','detection_status',
                   'coordinate_frame','normalized_frame_xy','component_relative_xy','status']
+SAMPLE_COLUMNS += AUDIT_FIELDS
 
 
 def export_study(root, output):

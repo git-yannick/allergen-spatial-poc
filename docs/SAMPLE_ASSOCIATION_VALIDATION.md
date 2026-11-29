@@ -1,6 +1,10 @@
 # Sample association update — 2026-11-27
 
+The current live workflow uses [guided sample review](GUIDED_SAMPLE_REVIEW.md): the detector proposes a source, the researcher corrects CV failures before result release, and planned sensor FP/FN cases remain separate. Measurements below describe detector evidence; its algorithm is unchanged by the guided UI.
+
 The live study now uses `owned_change_v2`. It improves food association using the existing RGB frames and CUTIE masks. It adds no segmentation, tracking model, optical flow or continuous action detector. CUTIE weights, internal resolution, memory settings and correction handling are unchanged.
+
+The detector and measurements on this page retain their original scope. The subsequent [local ground-truth mode](LOCAL_GROUND_TRUTH.md) reuses these assignments but requires a usable point for local sensor truth; food-only assignments remain unresolved in that mode. Legacy whole-food result behavior remains available.
 
 ## What changed
 

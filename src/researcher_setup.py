@@ -5,12 +5,19 @@ from copy import deepcopy
 def meal_configuration(config, scenario_id, data, mode):
     if scenario_id not in config['scenarios']:raise ValueError('Choose a configured study template')
     result=deepcopy(config)
-    review=data.get('sample_review_mode',result.get('sample_review_mode','automatic' if mode=='webcam' else 'manual'))
-    if review not in {'automatic','manual'}:raise ValueError('Choose automatic completion or manual researcher confirmation')
+    review=data.get('sample_review_mode',result.get('sample_review_mode','assisted' if mode=='webcam' else 'manual'))
+    if review not in {'assisted','guided','automatic','manual'}:raise ValueError('Choose automatic acceptance with review or a legacy completion mode')
     result['sample_review_mode']=review
     surface = data.get('surface_changes_enabled', result.get('surface_changes_enabled', False))
     if type(surface) is not bool: raise ValueError('Surface visualization must be true or false')
     result['surface_changes_enabled'] = surface
+    truth_mode=data.get('ground_truth_mode')
+    if truth_mode is not None:
+        if truth_mode not in {'local_2d','subregion_2d','per_food'}:raise ValueError('Choose attached food regions, fixed areas or whole-food ground truth')
+        if truth_mode in {'local_2d','subregion_2d'}:
+            from .local_ground_truth import empty_truth
+            result['scenarios'][scenario_id]['ground_truth']=empty_truth(truth_mode)
+        else:result['scenarios'][scenario_id].pop('ground_truth',None)
     if not {'components','meal_name','food_truth','target_allergen','sensor_plan','sensor_seed'} & data.keys():return result
     scenario=result['scenarios'][scenario_id]
     labels=data.get('components',scenario['components'])
@@ -28,7 +35,9 @@ def meal_configuration(config, scenario_id, data, mode):
     scenario['name']=name.strip() or 'Custom meal'
     scenario['components']=labels
     scenario['researcher_meal_setup']=dict(template=scenario_id,components=list(labels),region_count=len(labels))
-    target=data.get('target_allergen',scenario['target_allergen'])
+    # No named allergen is assigned by the researcher form. Keep the legacy
+    # schema field explicit rather than silently inheriting a template's peanut.
+    target=data.get('target_allergen','unspecified')
     if not isinstance(target,str) or not target.strip():raise ValueError('Enter the target allergen for this experiment')
     scenario['target_allergen']=target.strip()
     if 'food_truth' in data:

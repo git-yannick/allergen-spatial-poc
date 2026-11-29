@@ -204,6 +204,7 @@ def test_blocked_surface_work_does_not_block_sampling_or_draw_sensor_results(tmp
         entered.set();assert release.wait(3.);return original(self,snapshot)
     monkeypatch.setattr(SurfaceChangeDetector,'process',blocked)
     config=load_study('configs/study_live_meal.yaml');config['output_dir']=str(tmp_path)
+    config['sample_review_mode']='automatic'  # Retained mode isolates surface-worker independence.
     session=StudySession(config,'independent');session.prepare_trial();session.begin()
     try:
         session.set_surface_changes(True);session.observe_surfaces();assert entered.wait(1.)

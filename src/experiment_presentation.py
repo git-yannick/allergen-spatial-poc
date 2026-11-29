@@ -59,7 +59,7 @@ def participant_state(session, view=None):
         state['surface_changes_enabled'] = bool(trial.surface_changes_enabled)
         state['food_legend']=[dict(label=c.label,color=component_color(c)) for c in runtime.components]
         state['sample_foods']=[dict(sample_id=s.sample_id,label=s.food_component_label if s.food_component_id!='UNKNOWN' else None,
-                                  location_status=sample_location_status(s)) for s in participant_samples(session)]
+                                  **({} if s.comparison_metadata.get('researcher_review',{}).get('assignment_source') else dict(location_status=sample_location_status(s)))) for s in participant_samples(session)]
     return state
 
 
@@ -186,8 +186,9 @@ def evidence_images(session, view=None):
     if not session.trial or presentation_condition(session,view)!='B': return images
     for s in completed_samples(session):
         if s.x is None or not s.after_frame_reference: continue
+        reference=s.before_frame_reference if s.comparison_metadata.get('assignment_evidence')=='before' else s.after_frame_reference
         image=(session.runtime.participant_background.copy() if hasattr(session.runtime,'participant_background')
-               else cv2.imread(str(session.logger.path/s.after_frame_reference)))
+               else cv2.imread(str(session.logger.path/reference)))
         if image is None: continue
         draw_marker(image,(s.x,s.y),s.sample_id,s.sensor_result)
         images[s.sample_id]=image
@@ -200,16 +201,20 @@ def researcher_state(session):
     trial=session.trial
     runtime=session.runtime
     sensor=runtime.sampler.sensor if runtime else None
+    displayed_trial=deepcopy(session.logger.state.get('experiment')) if session.logger else None
+    if displayed_trial:
+        displayed_trial.pop('target_allergen',None)
+        displayed_trial.get('scenario',{}).pop('target_allergen',None)
     next_result=None
     if sensor:
-        if sensor.mode=='per_food':next_result='Defined per food region by the researcher'
+        if sensor.mode=='per_food':next_result=('Defined by sample location and hidden allergen areas' if getattr(sensor,'local_ground_truth',None) is not None else 'Defined per food region by the researcher')
         elif sensor.mode=='predefined':
             index=sensor.cursors['*'];seq=sensor.sequences.get('*',[])
             next_result=seq[index] if index<len(seq) else sensor.exhausted_result
         else: next_result='Random; drawn on confirmation'
     return {'participant_id':session.record.participant_id,'session_id':session.record.session_id,
             'path':str(session.path),'session_status':session.record.status,
-            'trial':deepcopy(session.logger.state.get('experiment')) if session.logger else None,
+            'trial':displayed_trial,
             'next_result':next_result,'ready':bool(runtime and runtime.ready),
             'sampling_state':runtime.sampler.state if runtime else None,
             'sample_number':(runtime.sampler.pending.sample_id if runtime.sampler.pending else len(runtime.sampler.samples)+1) if runtime else None,
@@ -221,11 +226,14 @@ def researcher_state(session):
             'camera_diagnostics':runtime.diagnostics() if getattr(runtime,'live_preview',False) else None,
             'researcher_controls':control_state(session),
             'mask_initialization':runtime.initialization_state() if hasattr(runtime,'initialization_state') else None,
-            'sample_review':session.sample_correction.state() if session.sample_correction else sample_review_state(runtime.sampler) if runtime else None,
+            'sample_review':session.sample_assignment.state() if session.sample_assignment else session.sample_correction.state() if session.sample_correction else sample_review_state(runtime.sampler) if runtime else None,
             'sample_correction':bool(session.sample_correction),
             'sample_review_mode':session.record.config.get('sample_review_mode','manual'),
             'surface_changes':session.surface_monitor.state() if session.surface_monitor else dict(enabled=False),
+            'ground_truth':session.ground_truth_state(),
             'sample_history':[dict(sample_id=s.sample_id,label=s.food_component_label,position=[s.x,s.y] if s.x is not None else None,
                 result=s.sensor_result,automatic=s.review_decision=='automatic',corrected=s.researcher_corrected,
+                assignment_source=s.to_dict()['assignment_source'],review_required=s.to_dict()['review_required'],
+                ground_truth_status=s.comparison_metadata.get('simulated_sensor',{}).get('ground_truth_status'),
                 location_status=sample_location_status(s)) for s in completed_samples(session)],
             'message':getattr(runtime,'message',getattr(getattr(runtime,'app',None),'message',''))}

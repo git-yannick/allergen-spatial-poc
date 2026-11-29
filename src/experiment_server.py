@@ -28,6 +28,14 @@ def png(image):
     return data.tobytes()
 
 
+def review_image(view):
+    if len(view)==5:
+        from .sample_assignment import assignment_image
+        return assignment_image(view)
+    from .completed_sample_review import correction_image
+    return correction_image(view)
+
+
 class StudyHost:
     def __init__(self,config,session=None,setup_mode='dry-run',preview_factory=None):
         self.config,self.session=config,session
@@ -54,11 +62,11 @@ class StudyHost:
                'default_mode':self.setup_mode,'conditions':[row['condition'] for row in self.config['order']],
                'default_scenario':self.config['order'][0]['scenario_id'],
                'custom_meal_supported':True,
-               'experiment_setup_version':4,
-               'sample_review_mode':configuration.get('sample_review_mode','automatic' if self.setup_mode=='webcam' else 'manual'),
+               'experiment_setup_version':10,
+               'sample_review_mode':configuration.get('sample_review_mode','assisted' if self.setup_mode=='webcam' else 'manual'),
                'surface_changes_enabled':configuration.get('surface_changes_enabled', False),
                'participant_orders':{key:[row['condition'] for row in value] for key,value in self.config.get('participant_orders',{}).items()},
-               'scenario_details':{key:dict(name=value.get('name',key),foods=value['components'],target_allergen=value['target_allergen'],food_truth=value.get('food_truth',{}),sensor_plan=value.get('sensor_plan'),seed=value.get('seed',7)) for key,value in configuration['scenarios'].items()}}
+               'scenario_details':{key:dict(name=value.get('name',key),foods=value['components'],food_truth=value.get('food_truth',{}),sensor_plan=value.get('sensor_plan'),seed=value.get('seed',7)) for key,value in configuration['scenarios'].items()}}
         preview_context=None
         if self.session:
             participant=participant_state(self.session)
@@ -74,16 +82,22 @@ class StudyHost:
                 condition=condition,trial_condition=self.session.trial.condition if self.session.trial else None)
                 for condition in ('A','B')}
             live=bool(getattr(self.session.runtime,'live_preview',False))
-            correction=self.session.sample_correction.view() if self.session.sample_correction else None
+            correction=(self.session.sample_assignment.view() if self.session.sample_assignment else
+                        self.session.sample_correction.view() if self.session.sample_correction else None)
             images={} if live else {'participant/frame.png':png(participant_image(self.session))}
             if self.session.runtime:
+                assignment=self.session.sample_assignment
+                if assignment and assignment.state()['reference_available']:
+                    images['researcher/assignment-reference.png']=png(assignment.reference_image())
                 if live:
-                    preview_context=(self.session.runtime,deepcopy(participant_markers(self.session,'B')),participant['spatial_context'],correction,self.session.surface_view())
+                    preview_context=(self.session.runtime,deepcopy(participant_markers(self.session,'B')),participant['spatial_context'],correction,self.session.surface_view(),self.session.ground_truth_overlay())
                 else:
                     images['researcher/frame.png']=png(self.session.runtime.research_image())
                     if correction:
-                        from .completed_sample_review import correction_image
-                        images['researcher/frame.png']=png(correction_image(correction))
+                        images['researcher/frame.png']=png(review_image(correction))
+                    elif self.session.ground_truth_overlay() is not None:
+                        from .local_ground_truth import researcher_overlay
+                        images['researcher/frame.png']=png(researcher_overlay(self.session.runtime.research_image(),self.session.ground_truth_overlay()))
                     images['participant_B/frame.png']=png(participant_image(self.session,'B'))
                 p=self.session.runtime.sampler.pending
                 if p and p.after:
@@ -96,7 +110,7 @@ class StudyHost:
             views={condition:deepcopy(participant) for condition in ('A','B')}
             research={'live_preview':bool(self.setup_camera),
                       'camera_diagnostics':dict(camera=self.setup_camera.metadata()) if self.setup_camera else None};images={}
-            if self.setup_preview:preview_context=(self.setup_preview,[],False,None,None)
+            if self.setup_preview:preview_context=(self.setup_preview,[],False,None,None,None)
         research.update(setup=setup,error=self.error,busy=self.busy,revision=self.revision)
         research['action_feedback']=deepcopy(self.action_feedback)
         if preview_context:
@@ -136,7 +150,7 @@ class StudyHost:
             started=time.monotonic()
             with self.lock:context=self.preview_context
             if context:
-                runtime,markers,show_spatial_context,correction,surfaces=context
+                runtime,markers,show_spatial_context,correction,surfaces,ground_truth=context
                 packet=runtime.source.latest()
                 key=(id(runtime),packet.frame.index if packet else -1,self.revision,id(surfaces))
                 if key!=last:
@@ -146,8 +160,10 @@ class StudyHost:
                         image=spatial if show_spatial_context else raw
                         research=runtime.research_image(surfaces=surfaces) if surfaces is not None and not correction else runtime.research_image()
                         if correction:
-                            from .completed_sample_review import correction_image
-                            research=correction_image(correction)
+                            research=review_image(correction)
+                        elif ground_truth is not None:
+                            from .local_ground_truth import researcher_overlay
+                            research=researcher_overlay(research,ground_truth)
                         encoded={}
                         for role,view in [('participant',image),('researcher',research)]:
                             ok,data=cv2.imencode('.jpg',view,[cv2.IMWRITE_JPEG_QUALITY,85])
@@ -217,15 +233,26 @@ class StudyHost:
         s=self.session
         if not s: raise ValueError('Researcher must create a session first')
         if command=='prepare':s.prepare_trial()
+        elif command.startswith('ground_truth_'):s.update_ground_truth(command.removeprefix('ground_truth_'),data)
         elif command=='begin':s.begin()
         elif command=='surface_changes':s.set_surface_changes(data.get('enabled'))
         elif command=='sample_start':s.sample_start(actor)
         elif command=='sample_complete':
             s.sample_complete();remember_automatic(s.runtime.sampler)
+        elif command.startswith('assignment_'):
+            review=s.sample_assignment
+            if review is None:raise ValueError('No sample is awaiting assignment review')
+            if command=='assignment_food':review.choose_food(data['component_id'])
+            elif command=='assignment_location_start':review.change_location()
+            elif command=='assignment_location':review.click(int(data['x']),int(data['y']))
+            elif command=='assignment_identity':review.choose_identity(data['subregion_id'])
+            elif command=='assignment_reference':review.choose_reference(data['subregion_id'])
+            else:raise ValueError('Unknown sample review action')
+            s.action(command,sample_id=review.pending.sample_id)
         elif command=='sample_correction_open':s.open_sample_correction(data['sample_id'])
         elif command=='sample_correction_close':s.close_sample_correction()
         elif command=='sample_override' and data.get('sample_id') is not None:
-            s.correct_completed_sample(data['sample_id'],data['x'],data['y'],data.get('component_id'))
+            s.correct_completed_sample(data['sample_id'],data['x'],data['y'],data.get('component_id'),data.get('subregion_id'))
         elif command=='accept':s.sample_review(True)
         elif command=='reject':s.sample_review(False)
         elif command=='cancel_sample':s.sample_cancel()
@@ -237,24 +264,41 @@ class StudyHost:
         elif command=='key':
             if not s.runtime or s.trial.phase not in {'PREPARING','SAMPLING'}: raise ValueError('Tracking controls are unavailable now')
             if int(data['key']) in {ord('e'),ord('f')}:s.close_sample_correction()
-            s.runtime.key(int(data['key']));s.action('tracking_key',key=int(data['key']))
-        elif command in {'camera_freeze','camera_workspace','camera_reopen','camera_load_masks',
+            s.tracking_key(int(data['key']))
+        elif command in {'camera_freeze','camera_workspace','camera_reopen','camera_load_masks','camera_restart_detection',
                          'camera_detect_foods','camera_edit_component','camera_review_masks'}:
             if not getattr(s.runtime,'live_preview',False) or s.trial.phase not in {'PREPARING','SAMPLING'}:
                 raise ValueError('Camera setup is unavailable now')
+            if s.ground_truth_setup and s.ground_truth_setup.drawing and command not in {'camera_review_masks','camera_restart_detection'}:
+                raise ValueError('Save or cancel the allergen area before editing food regions')
             if command=='camera_freeze':
                 s.close_sample_correction();s.runtime.freeze_setup()
+            elif command=='camera_restart_detection':
+                if s.trial.phase!='PREPARING':raise ValueError('Restart detection during initial meal preparation, before tracking')
+                s.runtime.restart_food_detection();s.close_sample_correction()
             elif command=='camera_workspace':s.runtime.define_workspace(data['xywh'])
             elif command=='camera_reopen':s.runtime.reopen()
             elif command=='camera_detect_foods':s.runtime.detect_foods(data.get('component_id'))
             elif command=='camera_edit_component':s.runtime.edit_component(data['component_id'],data.get('mode','replace'))
             elif command=='camera_review_masks':s.runtime.review_masks(data.get('component_id'))
             else:s.runtime.load_masks(data['path'])
+            if command in {'camera_freeze','camera_load_masks','camera_detect_foods','camera_edit_component','camera_restart_detection'}:
+                s.invalidate_ground_truth(clear=command in {'camera_freeze','camera_restart_detection'})
             s.action(command,**data)
         elif command in {'mouse','sample_override'}:
             if not s.runtime or s.trial.phase not in {'PREPARING','SAMPLING'}: raise ValueError('Tracking controls are unavailable now')
             x,y=int(data['x']),int(data['y'])
+            if s.ground_truth_setup and s.ground_truth_setup.drawing and command=='mouse':
+                raise ValueError('Use the allergen-area drawing controls before editing food regions')
             if data.get('manual') or command=='sample_override':
+                if s.sample_assignment:
+                    review=s.sample_assignment
+                    if not review.editing_location:review.change_location()
+                    review.click(x,y)
+                    if data.get('component_id'):review.choose_food(data['component_id'])
+                    if data.get('subregion_id'):review.choose_identity(data['subregion_id'])
+                    s.action('assignment_location',sample_id=review.pending.sample_id)
+                    return
                 remember_automatic(s.runtime.sampler)
                 if hasattr(s.runtime,'app'):
                     point=s.runtime.app.ui.image_position(x,y)
@@ -263,6 +307,8 @@ class StudyHost:
                 elif hasattr(s.runtime,'research_position'):x,y=s.runtime.research_position(x,y)
                 if data.get('component_id'):s.runtime.sampler.manual_select(data['component_id'],(x,y))
                 else:s.runtime.manual(x,y)
+                if data.get('subregion_id'):s.runtime.sampler.pending.analysis.metadata['subregion_override']=data['subregion_id']
+                else:s.runtime.sampler.pending.analysis.metadata.pop('subregion_override',None)
                 record_override(s.runtime.sampler)
                 s.action('manual_association',x=x,y=y)
             elif hasattr(s.runtime,'mouse'):s.runtime.mouse(x,y);s.action('tracking_mouse',x=x,y=y)
@@ -282,6 +328,7 @@ class StudyHost:
                         if self.session and self.session.runtime and self.session.trial.phase in {'PREPARING','SAMPLING'}:
                             before=self.session.runtime.frame.index
                             self.session.runtime.tick()
+                            self.session.observe_ground_truth()
                             self.session.observe_surfaces()
                             # Publish after each tracked frame, independent of video FPS.
                             if self.session.runtime.frame.index!=before or getattr(self.session.runtime,'live_preview',False):self.publish()
@@ -313,9 +360,21 @@ class StudyHost:
                             'begin':'Trial started.','prepare':'Next trial prepared.','cancel_trial':'Trial cancelled.',
                             'sample_start':'Before image captured.','sample_complete':'Sample processed.',
                             'accept':'Sample confirmed.','reject':'Sample rejected.','cancel_sample':'Sample cancelled.',
+                            'assignment_food':'Food updated. Check the location, then select Looks correct.',
+                            'assignment_location_start':'Click where the sample was taken in the captured BEFORE image.',
+                            'assignment_location':'Location selected. Check the summary, then select Looks correct.',
+                            'assignment_identity':'Captured piece identity updated. Check the summary before confirming.',
+                            'assignment_reference':'Original food area matched. Check the sample, then select Looks correct.',
                             'camera_freeze':'Frame frozen. Detect and review the food regions.',
                             'camera_detect_foods':'Detecting food regions…','camera_review_masks':'Food regions accepted.',
+                            'camera_restart_detection':'New frame captured. Detecting all foods again; review masks and allergen locations afterwards.',
                             'camera_edit_component':'Click around the selected food, then Save region.',
+                            'ground_truth_confirm':'Ground truth ready. Start tracking when ready.',
+                            'ground_truth_draw':'Click around the allergen area on the frozen meal image.',
+                            'ground_truth_save':'Allergen area saved. Confirm ground truth before tracking.',
+                            'ground_truth_clear':'Allergen area cleared.',
+                            'ground_truth_cancel':'Allergen-area drawing cancelled.',
+                            'ground_truth_trial':'Allergen scenario updated.',
                             'sample_override':'Sample association updated.',
                             'sample_correction_open':'Editing the captured sample. Changes update the existing result without another measurement.',
                             'sample_correction_close':'Sample correction closed.',

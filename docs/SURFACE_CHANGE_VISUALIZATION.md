@@ -82,3 +82,7 @@ The full suite completed with **330 passed** (including optional Chrome tests). 
 ## Limits
 
 The positive validation is a controlled appearance change. Real cutting/new-surface accuracy and mounted-camera performance still require labelled real footage. Sustained hands/tools, local reflections, sauce, nonrigid rearrangement and inaccurate masks can resemble changed surfaces. Similar-colored interiors, large viewpoint changes and major shape deformation can be missed. A missing cue says nothing about surface novelty, contamination or whether further sampling is needed.
+
+## Independence from local ground truth
+
+Researcher-selected [moving subregion areas](MOVING_GROUND_TRUTH.md) are a separate hidden 2D study model. Surface cues do not create, move or clear that map and never change a sample's configured true sensor state. Allergen-area setup adds no inner/outer-surface truth.

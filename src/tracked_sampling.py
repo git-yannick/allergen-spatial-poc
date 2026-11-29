@@ -9,7 +9,7 @@ import numpy as np
 from .meal_visualization import segmentation_overlay
 from .models import ChangeRegion, ChangeResult, Frame, SampleEvent
 from .sampling import component_at
-from .tracked_change import BeforeAfterChangeDetector
+from .tracked_change import BeforeAfterChangeDetector, SampleAssociation
 
 
 @dataclass
@@ -43,6 +43,8 @@ class PendingSample:
     researcher_corrected: bool = False
     manual_point: tuple[int, int] | None = None
     final_event: SampleEvent | None = None
+    before_ground_truth: dict | None = None
+    manual_snapshot: TrackedSnapshot | None = None
 
 
 def manual_region(components, component_id, point, radius):
@@ -68,6 +70,8 @@ class TrackedSamplingController:
         self.state = 'IDLE'
         self.samples = []
         self.pending = None
+        self.ground_truth_provider = None
+        self.allow_manual_fallback = False
         self.recent = deque(maxlen=settings['persistence_frames'])
         self.last_change = None
         self.logger.state['sampling_pipeline_schema_version'] = 1
@@ -107,6 +111,8 @@ class TrackedSamplingController:
         identifier = len(self.samples)+1
         reference = self._capture(before, identifier, 'before')
         self.pending = PendingSample(identifier, before, reference)
+        if self.ground_truth_provider is not None:
+            self.pending.before_ground_truth = self.ground_truth_provider.capture(before.frame, before.components)
         self.recent.clear()
         self.last_change = None
         self.state = 'SAMPLING_STARTED'
@@ -129,8 +135,14 @@ class TrackedSamplingController:
         p.after_reference = self._capture(after, p.sample_id, 'after')
         self.state = 'ANALYZING'; self._sync()
         try:
-            analysis = self.detector.compare(p.before.frame, after.frame, p.before.components, after.components,
-                                            [(s.frame, s.components) for s in history])
+            try:
+                analysis = self.detector.compare(p.before.frame, after.frame, p.before.components, after.components,
+                                                [(s.frame, s.components) for s in history])
+            except Exception as exc:
+                if not self.allow_manual_fallback:raise
+                analysis=SampleAssociation('ASSIGNMENT_UNAVAILABLE',None,[],[],[],
+                    dict(warnings=['Automatic assignment failed; researcher location required'],
+                         location_status='UNAVAILABLE',assignment_error=f'{type(exc).__name__}: {exc}'))
             references = []
             for snapshot in history:
                 references.append({'frame_index': snapshot.frame.index,
@@ -138,6 +150,9 @@ class TrackedSamplingController:
             analysis.metadata['persistence_frame_references'] = references
             analysis.metadata['before_frame_index'] = p.before.frame.index
             analysis.metadata['after_frame_index'] = after.frame.index
+            if self.ground_truth_provider is not None:
+                analysis.metadata['ground_truth_snapshot']=self.ground_truth_provider.capture(after.frame,after.components)
+                analysis.metadata['before_ground_truth_snapshot']=p.before_ground_truth
             for i, (region, mask) in enumerate(zip(analysis.regions, analysis.region_masks)):
                 region.mask_reference = self.logger.save_mask(f'sampling/sample_{p.sample_id:03d}/region_{i:03d}.png', mask)
             p.analysis = analysis
@@ -153,17 +168,19 @@ class TrackedSamplingController:
             self.state = 'SAMPLING_STARTED'; self._sync()
             raise
 
-    def manual_select(self, component_id, point):
+    def manual_select(self, component_id, point, snapshot=None):
         p = self._review_pending()
         if p.final_event is not None: raise ValueError('Result already drawn; retry acceptance before editing another event')
-        region,mask,(x,y)=manual_region(p.after.components,component_id,point,self.settings['manual_radius'])
+        snapshot = snapshot or p.after
+        region,mask,(x,y)=manual_region(snapshot.components,component_id,point,self.settings['manual_radius'])
         region.mask_reference = self.logger.save_mask(f'sampling/sample_{p.sample_id:03d}/manual_region.png', mask)
         p.analysis.regions.append(region); p.analysis.region_masks.append(mask)
         p.selected_region_index = len(p.analysis.regions)-1
         p.researcher_corrected = True
         p.manual_point = (x, y)
+        p.manual_snapshot = snapshot
         self.logger.event('tracked_sample_association_corrected', sample_id=p.sample_id, component_id=component_id,
-                          point=[x, y], coordinate_frame='captured AFTER tracking-view pixels',
+                          point=[x, y], coordinate_frame='captured BEFORE tracking-view pixels' if snapshot is p.before else 'captured AFTER tracking-view pixels',
                           automatic_detection_status=p.analysis.status)
         self._debug(); self._sync()
         return region
@@ -174,6 +191,7 @@ class TrackedSamplingController:
         return self.pending
 
     def _event(self, p, decision):
+        snapshot = p.manual_snapshot or p.after
         region = p.analysis.regions[p.selected_region_index] if p.analysis and p.selected_region_index is not None else None
         x = y = None
         box = normalized = relative = None
@@ -184,9 +202,9 @@ class TrackedSamplingController:
             # actual changed/manual pixel nearest that centroid for the marker.
             nearest = np.argmin((xs-region.centroid_x)**2+(ys-region.centroid_y)**2)
             x, y = p.manual_point if p.manual_point is not None else (int(xs[nearest]), int(ys[nearest]))
-            height, width = p.after.frame.image.shape[:2]
+            height, width = snapshot.frame.image.shape[:2]
             normalized = [x/width, y/height]
-            component = next(c for c in p.after.components if c.component_id == region.component_id)
+            component = next(c for c in snapshot.components if c.component_id == region.component_id)
             box = component.bbox
             if box and box[0] <= x < box[2] and box[1] <= y < box[3]:
                 relative = [(x-box[0])/max(box[2]-box[0], 1), (y-box[1])/max(box[3]-box[1], 1)]
@@ -206,7 +224,7 @@ class TrackedSamplingController:
             change_region=region if accepted else None, normalized_frame_xy=normalized if accepted else None,
             changed_region_mask_reference=region.mask_reference if region and accepted else None,
             component_relative_xy=relative if accepted else None, component_reference_bbox=box if accepted else None,
-            coordinate_frame='after_tracking_view', origin_method='tracked_manual_review' if p.researcher_corrected else 'tracked_appearance_change',
+            coordinate_frame='before_tracking_view' if p.manual_snapshot is p.before else 'after_tracking_view', origin_method='tracked_manual_review' if p.researcher_corrected else 'tracked_appearance_change',
             association_status=status.lower(), ambiguity_state=status,
             change_detected=bool(p.analysis and any(r.status == 'DETECTED' for r in p.analysis.regions)),
             change_score=region.change_score if region else 0.,
@@ -223,7 +241,11 @@ class TrackedSamplingController:
         # Keep an already drawn result if an I/O error requires finalization retry.
         if p.final_event is None:
             p.final_event = self._event(p, 'automatic' if automatic else 'accepted')
-            p.final_event.sensor_result = self.sensor.result(p.final_event.food_component_label)
+            if hasattr(self.sensor,'result_for_sample'):
+                p.final_event.sensor_result = self.sensor.result_for_sample(p.final_event)
+                from copy import deepcopy
+                p.final_event.comparison_metadata['simulated_sensor']=deepcopy(self.sensor.last_evaluation)
+            else:p.final_event.sensor_result = self.sensor.result(p.final_event.food_component_label)
         event = p.final_event
         if not any(s.sample_id == event.sample_id for s in self.samples): self.samples.append(event)
         self.logger.update_samples(self.samples)

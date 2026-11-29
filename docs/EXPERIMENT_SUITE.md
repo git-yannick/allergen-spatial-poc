@@ -27,7 +27,7 @@ Food colors identify foods; green/red/yellow numbered markers describe individua
 
 The server binds to `127.0.0.1:8765`, prints token-bearing local links and opens the researcher page. It does not expose a network server. Use another display attached to the same computer for the participant and avoid screen mirroring. Researcher API access requires its separate token; the fixed A-view token cannot fetch camera frames or B's spatial data.
 
-In the guided setup, define participant ID, A/B assignment, food labels/count, contamination, and sensor errors (planned measurement numbers or false-negative/false-positive probabilities). These settings are saved with the session. Target allergen and simulated contamination remain researcher settings. The researcher may also enable the default-off surface visualization. Prepare/review every mask, start tracking, open the assigned participant link and Begin Trial.
+In the guided setup, define participant ID, A/B assignment, food labels/count and sensor errors (planned measurement numbers or false-negative/false-positive probabilities). These settings are saved with the session. No named target allergen is assigned; simulated contamination remains a researcher setting. The researcher may also enable the default-off surface visualization. Prepare/review every food mask and Accept All. Choose a clean trial or select the contaminated food subregion, Confirm ground truth, then start tracking, open the assigned participant link and Begin Trial. Ground truth follows its selected region and requires explicit review when uncertain; see [Moving ground truth](MOVING_GROUND_TRUTH.md). Advanced retains whole-food contamination.
 
 The normal live template is `configs/study_live_meal.yaml`; `configs/live_camera.yaml` owns camera/CUTIE defaults and `configs/food_initialization.yaml` owns frozen-frame recognizer settings. A new meal needs UI input rather than YAML edits. For CLI options, run `.venv/bin/python -m tools.run_experiment --help`. Pass `--port 8766`, `--camera-index 1`, `--no-record-camera` or `--no-browser` through the start script as needed.
 
@@ -35,13 +35,13 @@ The normal live template is `configs/study_live_meal.yaml`; `configs/live_camera
 
 1. Participant waits during setup; Begin Trial starts study timing.
 2. Take Sample captures synchronized BEFORE RGB/masks. Finish Sample captures a later clean AFTER tracking state.
-3. Processing runs the existing association method. The live template releases the result automatically, then enables the next sample. The researcher can override a completed association afterwards; no confirmation gate is required.
-4. An identified food may have an uncertain precise location: its normal result is shown, without an invented point marker. Unassigned food-dependent measurements return INVALID / Result Uncertain. A shows the same sensor-only information throughout.
+3. Processing runs the existing association method. Qualified assignments complete automatically; uncertain cases open the researcher card before truth evaluation and sensor simulation.
+4. If assignment fails or is incorrect, Change food or Change location repairs it first. The BEFORE-image click fallback supports removed pieces. The participant sees neutral Processing; a CV failure is not emitted as a study sensor error. Planned FP/FN errors still apply to final truth.
 5. Participant chooses Finish Trial with no prescribed sample count; any active sample must first finish or be cancelled.
 6. Participant answers Eat / Do not eat and enters explicit confidence from 0–100%, without a preselected value.
 7. Trial complete shows no correctness feedback. Advanced configured sessions can continue to the next trial.
 
-Corrections use the captured AFTER image/masks, not later predictions. Food-dependent simulated results reuse the original measurement number and probability draw. Corrections and original/final values remain in event history. Participant B's stored sample points are not projected through later food movement. See [sample association](SAMPLE_ASSOCIATION_VALIDATION.md) and [optional overrides](PARTICIPANT_UI.md#optional-researcher-override).
+Assignments and corrections use captured source evidence, not later predictions. Automatic proposals use AFTER; Change location uses BEFORE so removed pieces remain selectable. Historical corrections reuse the original measurement/draw and selected source. Participant B points are not projected through subsequent movement. See [guided sample review](GUIDED_SAMPLE_REVIEW.md) and [historical overrides](PARTICIPANT_UI.md#optional-researcher-override).
 
 ## Advanced configurations and retained modes
 
@@ -89,7 +89,7 @@ Completed trials remain complete. An unfinished attempt is preserved as INTERRUP
   --input results/study --output results/study_exports
 ```
 
-`trials.csv` has one row per completed trial, including identifiers, scenario/condition, mode, sample count, durations, decision/truth/correctness, confidence and Brier score. `samples.csv` includes completed, cancelled and interrupted records with explicit status/phase, source/study times, component/label, coordinates, result and correction status. Join by participant/session/trial ID. Filter `status == completed` and, when appropriate, `trial_phase == COMPLETE`. Raw JSON/JSONL and PNG evidence remain the source of truth; export does not modify them.
+`trials.csv` has one row per completed trial, including identifiers, scenario/condition, mode, sample count, durations, decision/truth/correctness, confidence and Brier score. `samples.csv` includes completed, cancelled and interrupted records with explicit status/phase, source/study times, component/label, coordinates, result and correction status. Additional audit columns preserve automatic/final food and point, automatic/final subregion IDs, attached ground-truth region/membership and tracking status, true/final sensor state and assignment sources. See [Moving ground truth](MOVING_GROUND_TRUTH.md#privacy-surface-cues-and-logs). Join by participant/session/trial ID. Filter `status == completed` and, when appropriate, `trial_phase == COMPLETE`. Raw JSON/JSONL and PNG evidence remain the source of truth; export does not modify them.
 
 ## Validation and limits
 

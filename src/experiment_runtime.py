@@ -78,12 +78,12 @@ class DryRunRuntime:
         return self.sampler.manual_select(component.component_id,(x,y))
 
     def research_image(self):
-        from .meal_visualization import segmentation_overlay
+        from .food_initialization import reviewed_overlay
         self.research_scale=max(1,int(np.ceil(640/self.frame.image.shape[1])))
         image=cv2.resize(self.frame.image,None,fx=self.research_scale,fy=self.research_scale)
         components=[c.copy() for c in self.components]
         for c in components:c.mask=cv2.resize(c.mask.astype('uint8'),(image.shape[1],image.shape[0]),interpolation=cv2.INTER_NEAREST).astype(bool)
-        return segmentation_overlay(Frame(image,self.frame.index,self.frame.timestamp),components)
+        return reviewed_overlay(Frame(image,self.frame.index,self.frame.timestamp),components)
 
     def research_position(self,x,y):
         return x//getattr(self,'research_scale',1),y//getattr(self,'research_scale',1)

@@ -35,6 +35,11 @@ def control_state(session):
     add('before',sampling and ready and not pending,'Begin the initialized trial first; resolve any active sample before capturing another BEFORE.')
     add('after',sampling and ready and bool(pending) and sampler.state=='SAMPLING_STARTED','Start a sample with SPACE / BEFORE before ENTER / AFTER. During mask review ENTER commits a polygon.')
     add('confirm',sampling and after and not needs_food and not correction,'Choose the sampled food and location before confirming its simulated result.' if needs_food else 'Capture AFTER and wait for analysis before confirming a sample.')
+    if session.sample_assignment:
+        assignment=session.sample_assignment.state()
+        add('confirm',sampling and after and assignment['can_confirm'],
+            'Match the sampled area to the original reference first.' if assignment['needs_identity_review'] else
+            'Click where the sample was taken, then check the food and location.')
     add('reject',sampling and after and not result_drawn,'Capture AFTER before rejecting. An already drawn result must be finalized with Confirm.')
     add('cancel_sample',sampling and bool(pending) and not result_drawn,'No cancellable sample is active. X cancels an unfinished mask polygon.')
     add('manual',correction or sampling and after and not result_drawn,'Open a completed sample to override it, or capture AFTER in manual review mode.')
@@ -45,6 +50,11 @@ def control_state(session):
     add('accept_masks',active and vision and review and not polygon and all_masks and not waiting,
         'Freeze/select the initialization frame first.' if not review else 'Commit or cancel the polygon first.' if polygon else
         ('No masks available yet. Draw every initial food: '+', '.join(missing)) if missing else 'Wait for initialization/correction or review all masks first.')
+    truth=session.ground_truth_state()
+    if truth.get('enabled') and not initialized:
+        if not truth.get('confirmed') or truth.get('drawing') or not truth.get('food_masks_ready'):
+            controls['accept_masks']=dict(enabled=False,reason='Accept all food regions, mark any allergen area and confirm ground truth before starting tracking.')
+        if not truth.get('confirmed'):controls['begin']=dict(enabled=False,reason='Confirm ground truth before beginning the trial.')
     add('play',active and vision and not review and (initialized if webcam else True) and healthy,'Initialize and accept masks before Play/pause.')
     add('step',active and app is not None and not review,'Step is for recorded video. Live CUTIE consumes the latest camera frame; use P to pause after initialization.' if webcam else 'Step is available after recorded-video mask review.')
     point_reason='Live CUTIE uses reviewed full-mask polygons (C/B), not SAM2 point prompts.' if webcam else 'Accept recorded-video masks before point correction.'
@@ -59,6 +69,11 @@ def control_state(session):
     add('reopen',active and webcam and not waiting,'Camera reopening is available during webcam setup/tracking, outside an initialization/correction.')
     add('load_masks',active and webcam and review and not polygon and not waiting,'Freeze the exact setup RGB frame before loading its matching masks.')
     add('detect_foods',active and webcam and review and not initialized and not polygon and not waiting,'Freeze a clear frame and finish any drawing first. Automatic proposals are available during initial setup.')
+    packet=runtime.source.latest() if webcam else None
+    newer=bool(packet and (not runtime.frozen or (packet.frame.index>runtime.frozen.frame.index and packet.frame.timestamp>runtime.frozen.frame.timestamp))) if webcam else False
+    add('restart_detection',phase=='PREPARING' and webcam and review and healthy and not initialized and not pending and newer
+        and stage not in {'INITIALIZING','CORRECTING','FREEZING CORRECTION'},
+        'Use a newer camera frame before tracking starts. This replaces current proposals and their review/area assignments.')
     add('review_all',active and webcam and review and all_masks and not polygon and not waiting,'Draw any missing regions and finish the current polygon before accepting all foods.')
     add('finish',sampling and not pending,'Confirm or cancel the active sample before finishing the trial.')
     labels=getattr(runtime,'labels',[]) if webcam else [c.label for c in components]
@@ -72,9 +87,9 @@ def control_state(session):
         instruction='Click around the food boundary, then Save region. Cancel drawing keeps the previous mask.' if polygon else 'Detect Food Components, then review the colored food regions. Draw only missing or incorrect regions.' if not initialized else 'Review the frozen food regions and accept your correction to resume tracking.'
     elif phase=='PREPARING' and ready:instruction='Tracking initialized. Begin trial is now available.'
     elif correction:instruction='Editing a completed sample on its captured AFTER image. The participant can continue; Done closes the editor.'
-    elif sampling and after:instruction='AFTER is captured. Y confirms, N rejects; M then click the captured AFTER food for manual association.'
+    elif sampling and after:instruction=('Check the sample food and location. Looks correct releases the result.' if session.sample_assignment else 'AFTER is captured. Y confirms, N rejects; M then click the captured AFTER food for manual association.')
     elif sampling and pending:instruction='BEFORE captured. Manipulate the sample, then ENTER captures a later clean AFTER.'
-    elif sampling:instruction=('Samples complete automatically after AFTER analysis. Override a completed sample only if necessary.' if session.record.config.get('sample_review_mode')=='automatic' else 'SPACE captures BEFORE. ENTER captures AFTER. Researcher confirmation draws the simulated result.')
+    elif sampling:instruction=('Clear assignments complete automatically. Review only samples that need attention.' if session.record.config.get('sample_review_mode')=='assisted' else 'Samples complete automatically after AFTER analysis. Override a completed sample only if necessary.' if session.record.config.get('sample_review_mode')=='automatic' else 'SPACE captures BEFORE. ENTER captures AFTER. Researcher confirmation draws the simulated result.')
     else:instruction='Prepare the next configured trial, or retry a cancelled trial.'
     workflow=('SETUP' if not review and not ready else 'INITIALIZATION' if review or waiting else 'READY') if phase=='PREPARING' else 'INITIALIZATION' if active and (review or waiting) else 'RUNNING' if phase in {'SAMPLING','DECISION','CONFIDENCE'} else 'COMPLETE'
     return dict(controls=controls,instruction=instruction,stage=stage,workflow=workflow,editor_active=polygon,polygon_vertices=vertices,

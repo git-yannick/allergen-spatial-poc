@@ -178,17 +178,18 @@ def test_browser_custom_experiment_condition_truth_errors_and_both_links(tmp_pat
         click(researcher,'#food-regions .researcher-region-row:last-child button',False)
         click(researcher,'#food-regions .researcher-region-row:last-child button',False)
         click(researcher,'#add-food-region',False)
-        researcher.evaluate("document.getElementById('sample-review-mode').value='manual';document.querySelector('#setup [name=participant_id]').value='CUSTOM_UI';document.querySelector('#setup [name=meal_name]').value='Custom lunch';document.querySelector('#setup [name=target_allergen]').value='sesame';document.getElementById('experiment-condition').value='B';updateConditionOrder()")
+        researcher.evaluate("document.getElementById('sample-review-mode').value='manual';document.querySelector('#setup [name=participant_id]').value='CUSTOM_UI';document.querySelector('#setup [name=meal_name]').value='Custom lunch';document.getElementById('experiment-condition').value='B';updateConditionOrder()")
         researcher.evaluate(f"[...document.querySelectorAll('[data-region-label]')].forEach((el,index)=>el.value={json.dumps(labels)}[index])")
+        researcher.evaluate("document.getElementById('ground-truth-mode').value='per_food';updateFoodRegionCount()")
         click(researcher,'#food-regions .researcher-region-row:first-child [data-allergen-present]',False)
         researcher.evaluate(f"document.getElementById('sensor-error-mode').value={json.dumps(error_mode)};updateSensorPlanControls();document.getElementById('false-negative-rate').value='100';document.getElementById('false-positive-rate').value='0'")
-        assert researcher.evaluate("document.getElementById('food-region-count').textContent.includes('3 food regions')")
+        assert researcher.evaluate("document.getElementById('food-region-count').textContent.includes('3 food components')")
         assert not researcher.evaluate("document.getElementById('advanced').open")
         if error_mode=='scheduled':snapshot(researcher,'01_free_experiment_setup.png')
         click(researcher,'#start-session');researcher.wait("state.trial?.phase==='PREPARING'")
         session=host.session;runtime=session.runtime;runtime.food_detector.factory=lambda:Detector(foods)
         assert session.trial.condition=='B' and len(session.record.order)==1
-        assert runtime.labels==labels and session.trial.scenario['target_allergen']=='sesame'
+        assert runtime.labels==labels and session.trial.scenario['target_allergen']=='unspecified'
         assert session.trial.scenario['food_truth']['Pasta']['allergen_present']
         assert session.trial.scenario['sensor_plan']['mode']==error_mode
         click(researcher,'#normal-panel [data-control=freeze]');researcher.wait('state.vision_review')

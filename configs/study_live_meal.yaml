@@ -1,6 +1,6 @@
 # Editable live-study template. Define the actual meal in the researcher page.
 version: 1
-sample_review_mode: automatic
+sample_review_mode: assisted
 surface_changes_enabled: false
 output_dir: ../results/study
 order:
@@ -16,7 +16,7 @@ participant_orders:
     condition: A
 scenarios:
   meal_01:
-    target_allergen: peanut
+    target_allergen: unspecified  # Legacy schema field; no allergen identity is assigned.
     components:
     - rice
     - water spinach

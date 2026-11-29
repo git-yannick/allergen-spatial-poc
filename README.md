@@ -2,7 +2,7 @@
 
 A local HCI research application for repeated food-allergen sampling. Researchers define the meal, review initial masks, and run either **A: sensor results only** or **B: camera, food masks and spatial sample history**.
 
-The current live application uses **CUTIE-Small on Apple Silicon / PyTorch MPS**. Grounding DINO and SAM2 propose masks on the frozen initialization image; continuous tracking and sample analysis reuse the accepted masks. Sensor results are simulated according to the researcher's contamination and error settings. The participant interface omits the target-allergen heading and simulation notice.
+The current live application uses **CUTIE-Small on Apple Silicon / PyTorch MPS**. Grounding DINO and SAM2 propose masks on the frozen initialization image; continuous tracking and sample analysis reuse the accepted masks. Sensor results use researcher-defined food-subregion contamination and error settings; legacy whole-food truth remains available. Neither study interface assigns a named target allergen; the participant interface omits the simulation notice.
 
 ## Start here
 
@@ -19,13 +19,16 @@ Setup installs pinned live dependencies and downloads the exact CUTIE source/che
 
 The start command checks the installation, disables MPS CPU fallback, opens the researcher interface and enables camera recording. In the researcher page:
 
-1. Enter the participant ID, choose condition A/B, and define the food labels, contamination and sensor-error behavior.
+1. Enter the participant ID, choose condition A/B, and define the food labels and sensor-error behavior.
 2. Start the session, prepare masks, detect food components, and review or draw every food region.
-3. Accept the masks, start tracking, open the assigned participant link, and select **Begin Trial**.
-4. Participants take samples without waiting for researcher confirmation. The researcher can override an association afterwards.
-5. Complete the decision/confidence flow, then stop the server with **Ctrl+C** to finalize recordings.
+3. Accept all food regions. Choose a clean trial or select the contaminated food region, then **Confirm ground truth**.
+4. Start tracking, open the assigned participant link, and select **Begin Trial**.
+5. Clear sample assignments release results automatically. Only uncertain samples open a review card: use **Change food** or **Change location** when needed, then **Looks correct**. The participant waits in neutral Processing during review.
+6. Complete the decision/confidence flow, then stop the server with **Ctrl+C** to finalize recordings.
 
-Read [Getting started](docs/GETTING_STARTED.md) for prerequisites and troubleshooting, then use the [Researcher workflow](docs/RESEARCHER_WORKFLOW.md) during the experiment. No YAML editing is needed for a different meal.
+Read [Getting started](docs/GETTING_STARTED.md) for prerequisites and troubleshooting, then use the [Researcher workflow](docs/RESEARCHER_WORKFLOW.md) during the experiment. No YAML editing is needed for a different meal. Multiple disconnected pieces share one semantic food ID. Private subregion IDs let contamination move with its selected food region. Ambiguous identity or substantial shape changes require researcher review. An uncertain sample position stays unresolved until corrected. See [Moving ground truth](docs/MOVING_GROUND_TRUTH.md).
+
+During initial food detection/assignment, **New frame & detect again** starts over on a newer camera image. Review the new masks and allergen locations before starting tracking; previous approvals are cleared.
 
 ## Try the interface without a camera or models
 
@@ -62,6 +65,8 @@ Session files are written to `results/study/<participant>/session_<id>/`. Raw ca
 | [Project overview](docs/PROJECT_OVERVIEW.md) | Current architecture and repository map |
 | [Live camera pipeline](docs/LIVE_CAMERA_PIPELINE.md) | Camera, CUTIE, timing, recording and failure behavior |
 | [Experiment suite](docs/EXPERIMENT_SUITE.md) | Sessions, advanced configuration, resume and CSV export |
+| [Guided sample review](docs/GUIDED_SAMPLE_REVIEW.md) | Automatic acceptance, uncertainty fallback, source evidence and intervention logs |
+| [Moving ground truth](docs/MOVING_GROUND_TRUTH.md) | Stable food-subregion IDs, attached contamination, warnings and historical overrides |
 | [Sample association](docs/SAMPLE_ASSOCIATION_VALIDATION.md) | Current detector, replay evidence and limits |
 | [Surface visualization](docs/SURFACE_CHANGE_VISUALIZATION.md) | Optional neutral hatching, side legend and validation |
 | [Development](CONTRIBUTING.md) | Tests, dependency ownership and documentation conventions |

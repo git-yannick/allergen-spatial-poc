@@ -130,8 +130,38 @@ class SampleEvent:
 
     def to_dict(self):
         """Keep legacy field names; expose explicit event/coordinate aliases."""
+        final_component={'id':self.food_component_id,'label':self.food_component_label}
+        final_position=[self.x,self.y] if self.x is not None and self.y is not None else None
+        review=self.comparison_metadata.get('researcher_review',{})
+        sensor=self.comparison_metadata.get('simulated_sensor',{})
         return {**asdict(self), "component_id": self.food_component_id,
-                "semantic_label": self.food_component_label, "sample_x": self.x, "sample_y": self.y}
+                "semantic_label": self.food_component_label, "sample_x": self.x, "sample_y": self.y,
+                'semantic_component':self.food_component_label,
+                'automatic_component':review.get('automatic_component',final_component),
+                'final_component':final_component,
+                'automatic_position':review.get('automatic_position',final_position),
+                'automatic_position_evidence':review.get('automatic_position_evidence','after'),
+                'final_position':final_position,
+                'assignment_source':review.get('assignment_source','location_corrected' if self.researcher_corrected else 'automatic_confirmed' if self.researcher_confirmed else 'automatic_unreviewed'),
+                'researcher_intervention':review.get('researcher_intervention',self.researcher_corrected),
+                'assignment_evidence':self.comparison_metadata.get('assignment_evidence','after'),
+                'review_required':review.get('review_required',False),
+                'assignment_status':review.get('assignment_status'),
+                'identity_resolution':review.get('identity_resolution'),
+                'ground_truth_component':sensor.get('ground_truth_component'),
+                'ground_truth_region_id':sensor.get('ground_truth_region_id'),
+                'sample_inside_contaminated_region':sensor.get('sample_inside_contaminated_region'),
+                'true_sensor_state':sensor.get('expected_sensor_result'),
+                'final_sensor_result':self.sensor_result,
+                'ground_truth_status':sensor.get('ground_truth_status'),
+                'subregion_id':sensor.get('final_subregion_id'),
+                'ground_truth_subregion_id':sensor.get('ground_truth_subregion_id'),
+                'ground_truth_tracking_status':sensor.get('ground_truth_tracking_status'),
+                'automatic_subregion_id':review.get('automatic_subregion_id',sensor.get('final_subregion_id')),
+                'final_subregion_id':sensor.get('final_subregion_id'),
+                'subregion_source':'researcher_override' if self.comparison_metadata.get('subregion_override') else 'from_position',
+                'component_source':review.get('component_source','researcher_override' if self.researcher_corrected else 'automatic'),
+                'position_source':review.get('position_source','researcher_override' if self.researcher_corrected else 'automatic')}
 
 
 @dataclass

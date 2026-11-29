@@ -122,7 +122,7 @@ def test_browser_names_colors_automatic_results_and_nonblocking_late_override(tm
     if os.environ.get('RUN_RESEARCHER_BROWSER_TESTS')!='1':pytest.skip('Set RUN_RESEARCHER_BROWSER_TESTS=1 for Chrome validation')
     chrome=Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
     if not chrome.exists():pytest.skip('Chrome not installed')
-    config=load_study('configs/study_live_meal.yaml');config['output_dir']=str(tmp_path)
+    config=load_study('configs/study_live_meal.yaml');config['output_dir']=str(tmp_path);config['sample_review_mode']='automatic'
     labels=['Rice','Water spinach','Tofu'];image,foods=meal_fixture(labels);source=Source(image);tracker=Tracker()
     monkeypatch.setattr('src.camera_runtime.LiveCutieTracker',lambda *args:tracker)
     host=StudyHost(config,setup_mode='webcam',preview_factory=lambda settings:source)
@@ -143,6 +143,7 @@ def test_browser_names_colors_automatic_results_and_nonblocking_late_override(tm
             page.evaluate('window.scrollTo(0,0)');(directory/name).write_bytes(base64.b64decode(page.call('Page.captureScreenshot',dict(format='png'))['data']))
         click(researcher,'#food-regions .researcher-region-row:last-child button')
         researcher.evaluate(f"[...document.querySelectorAll('[data-region-label]')].forEach((el,index)=>el.value={json.dumps(labels)}[index]);document.querySelector('#setup [name=participant_id]').value='AUTO_UI';document.getElementById('experiment-condition').value='B';updateConditionOrder();document.getElementById('sensor-error-mode').value='probabilistic';updateSensorPlanControls();document.getElementById('false-negative-rate').value='100';document.getElementById('false-positive-rate').value='0'")
+        researcher.evaluate("document.getElementById('ground-truth-mode').value='per_food';updateFoodRegionCount()")
         click(researcher,'#food-regions .researcher-region-row:first-child [data-allergen-present]')
         assert researcher.evaluate("document.getElementById('sample-review-mode').value")== 'automatic'
         click(researcher,'#start-session',True);researcher.wait("state.participant_id==='AUTO_UI'")

@@ -1,6 +1,6 @@
 # Participant interface
 
-One participant page serves recorded video, practice input and the live webcam study. A shows sensor results only. B adds the live meal, distinct food colors, visible food names and completed sample markers. Internal camera/tracking/sampling remain active in both conditions. Both share the decision and confidence flow. The target-allergen heading and simulation notice are omitted from both participant views, including the image legend. Target-allergen configuration and simulation/audit information remain in the researcher interface and trial data.
+One participant page serves recorded video, practice input and the live webcam study. A shows sensor results only. B adds the live meal, distinct food colors, visible food names and completed sample markers. Internal camera/tracking/sampling remain active in both conditions. Both share the decision and confidence flow. The target-allergen heading and simulation notice are omitted from both participant views, including the image legend. The researcher form also has no target-allergen assignment. Simulation/audit information remains in trial data; the legacy target field is unspecified for new standard sessions.
 
 ## Start
 
@@ -9,7 +9,7 @@ PYTORCH_ENABLE_MPS_FALLBACK=0 .venv/bin/python -m tools.run_experiment \
   --config configs/study_live_meal.yaml --mode webcam --record-camera
 ```
 
-Use the researcher setup to define the experiment and reviewed meal masks, start tracking, then open/copy the intended participant A/B link and Begin Trial. The new live-meal configuration defaults to **automatic sample completion**. Manual researcher confirmation remains an explicit Advanced setting for legacy/protocol checks; the original pilot template retains its behavior. See [researcher workflow](RESEARCHER_WORKFLOW.md).
+Use the researcher setup to define the experiment and reviewed meal masks, start tracking, then open/copy the intended participant A/B link and Begin Trial. The live-meal configuration defaults to **automatic acceptance with review only on uncertainty**. Legacy automatic/manual completion remains in Advanced for reproduction; the original pilot template retains its behavior. See [researcher workflow](RESEARCHER_WORKFLOW.md).
 
 ## Visible spatial context
 
@@ -21,25 +21,24 @@ The researcher's **Show possible surface changes** switch enables neutral hatchi
 
 A contains no camera element, food legend, food labels or frame requests. The fixed A-view token cannot fetch the camera image. Both links share one session, sampling controller and result history, and do not double-draw results.
 
-## Sample flow without a researcher gate
+## Sample flow
 
 1. Take Sample captures BEFORE.
 2. Finish Sample captures AFTER and runs the existing appearance-change association.
-3. After processing, the application releases the result automatically and enables the next sample. It does not wait for a researcher click.
+3. Qualified assignments complete without a researcher click. Uncertain assignments retain the existing neutral Processing state while the researcher confirms/corrects the source on one card.
+4. Final truth and planned FP/FN simulation produce the result, then the next sample becomes available.
 
-Processing is still visible while an HTTP action/analysis is running. Duplicate requests remain blocked. No pending result is displayed as final. An ambiguous/no-change association completes as unassigned; the food-dependent simulator returns INVALID, shown as Result Uncertain. The participant can continue. No food or sample point is guessed to conceal the ambiguity.
+A failed automatic assignment stays pending for a location click rather than becoming a CV-caused INVALID result. The source click uses BEFORE, where an extracted piece still exists. Participant layout remains unchanged. A/B receive no proposed assignment, correction provenance, private IDs or recognition confidence. Assisted samples expose final food/result only as allowed by the condition. See [guided sample review](GUIDED_SAMPLE_REVIEW.md).
 
-The updated detector can identify the food while leaving its precise location uncertain (`FOOD_IDENTIFIED`). B then shows the food name plus “location uncertain”, receives the normal simulated result and displays no point marker. Missing coordinates do not require researcher confirmation. A retains its sensor-only content. See [detector changes and validation](SAMPLE_ASSOCIATION_VALIDATION.md).
-
-Each automatic event has `review_decision=automatic`, `researcher_confirmed=false` and `comparison_metadata.completion_mode=automatic`. It remains a durable completed SampleEvent. In manual mode the original accept/reject/cancel workflow remains available.
+Legacy automatic completion remains available in Advanced for reproducing earlier protocols. It can release uncertain/unassigned cases immediately; earlier validation below describes that retained behavior rather than the new assisted default.
 
 ## Optional researcher override
 
-Completed samples appear in the researcher history with **Override**. This opens the original captured AFTER RGB and masks from disk, independently of any new sample in progress. Choose a food then click its corrected location, or click a location directly. The existing unique-mask point validation is reused. Changes apply immediately; Done closes the editor. The participant's result/history and any stored marker update on the next poll. Tracking, capture and the next sample continue while the researcher edits an older one.
+For assisted/guided trials, post-completion **Override** is available only in Advanced / Diagnostics, outside an active sample. It reopens the recorded source RGB/masks (BEFORE for click corrections, otherwise AFTER). Legacy automatic mode retains nonblocking completed-sample corrections while a new sample is in progress. Choose a food then click its corrected location, or click a location directly. The existing unique-mask point validation is reused. Changes apply immediately; Done closes the editor. The participant's result/history and any stored marker update on the next poll. Tracking, capture and the next sample continue while the researcher edits an older one.
 
 For the food-dependent simulator, the corrected region's configured contamination is reevaluated using the **original measurement number and original probability draw**. No sensor cursor, RNG state or measurement count advances. A planned error remains attached to its original measurement number. Original/updated component, position, sensor result and simulation evaluation are preserved in `comparison_metadata.correction_history` and `completed_sample_corrected` events; the original result also stays in `original_sensor_result`. Older wildcard/random sensor modes do not depend on food identity, so their drawn result remains unchanged.
 
-Corrections cannot substitute later tracking masks for the historical evidence. Markers use the final stored coordinates in that captured AFTER frame; they are not projected through later food movement. An unresolved location has no invented marker. Coincident points can overlap.
+Corrections cannot substitute later tracking masks for the historical evidence. Markers use the final stored coordinates in that captured source frame; they are not projected through later food movement. An unresolved location has no invented marker. Coincident points can overlap.
 
 ## Validation and scope
 
@@ -50,3 +49,7 @@ Initial UI validation on 2026-11-27 completed with **290 passed**; the automatic
 The optional surface-cue/side-legend update on 2026-11-28 passed **330 tests**, including the actual detector and toggle in Chrome. See [surface validation and limitations](SURFACE_CHANGE_VISUALIZATION.md); a real cutting sequence remains to be evaluated.
 
 `results/participant_auto_ui_validation/` contains model-free browser screenshots and `cached_real_meal_labels.png`, rendered from saved RGB/masks without new ML inference. `04_food_identified_location_uncertain.png` shows automatic release with a known food and uncertain location. These are workflow checks; the separate [sample-association validation](SAMPLE_ASSOCIATION_VALIDATION.md) reports the real-meal replay and remaining recognition limits.
+
+Local allergen areas are configured only by the researcher after mask review. Neither A nor B receives their polygons, region IDs or reference overlay. Existing sample/result markers retain their meaning; no contamination-colored food region or new participant control is added. See [Moving ground truth](MOVING_GROUND_TRUTH.md).
+
+Moving-subregion IDs, status warnings and reattachment controls are researcher-only. Participant layout/legend and semantic food names remain unchanged. Historical subregion corrections use captured sample evidence and the same measurement/draw.
