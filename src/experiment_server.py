@@ -62,7 +62,7 @@ class StudyHost:
                'default_mode':self.setup_mode,'conditions':[row['condition'] for row in self.config['order']],
                'default_scenario':self.config['order'][0]['scenario_id'],
                'custom_meal_supported':True,
-               'experiment_setup_version':10,
+               'experiment_setup_version':14,
                'sample_review_mode':configuration.get('sample_review_mode','assisted' if self.setup_mode=='webcam' else 'manual'),
                'surface_changes_enabled':configuration.get('surface_changes_enabled', False),
                'participant_orders':{key:[row['condition'] for row in value] for key,value in self.config.get('participant_orders',{}).items()},
@@ -383,6 +383,8 @@ class StudyHost:
                         keys={97:'Masks accepted. Waiting for tracking.',112:'Tracking pause/resume updated.',
                               13:'Region saved.',120:'Drawing cancelled.',9:'Selected food changed.'}
                         message=keys.get(data.get('key'),'Mask control completed.') if command=='key' else labels.get(command,'Action completed.')
+                        if command=='camera_edit_component' and data.get('mode')=='subtract':
+                            message='Outline the unwanted area of this food, then Save removal. Other foods stay unchanged.'
                         self.action_feedback=dict(sequence=self.action_sequence,command=command,ok=True,message=message)
                 except Exception as exc:
                     self.error=f'{type(exc).__name__}: {exc}'

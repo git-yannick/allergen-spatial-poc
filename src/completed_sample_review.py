@@ -79,6 +79,7 @@ class CompletedSampleReview:
         event.origin_method='tracked_manual_review';event.change_score=0.
         if replay is not None:
             event.sensor_result=replay['sensor_result'];event.comparison_metadata['simulated_sensor']=replay
+            if replay.get('error_mode') in {'first_per_food','false_negative_once','false_positive_once'}:sampler.sensor.remember_evaluation(replay)
         metadata=event.comparison_metadata
         if subregion_id is None:metadata.pop('subregion_override',None)
         else:metadata['subregion_override']=subregion_id

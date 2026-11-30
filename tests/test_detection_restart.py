@@ -54,6 +54,19 @@ def confirm(study,point=(100,170)):
     session.update_ground_truth('confirm',{})
 
 
+def test_subtracting_food_mask_requires_fresh_ground_truth_confirmation(study):
+    session,host,source,tracker,detector,image,foods=study;detect(study);confirm(study)
+    assert session.ground_truth_setup.data['confirmed']
+    host.dispatch('researcher','camera_edit_component',dict(component_id='component_03',mode='subtract'))
+    for x,y in [(90,150),(100,150),(100,160),(90,160)]:host.dispatch('researcher','mouse',dict(x=x,y=y))
+    host.dispatch('researcher','key',dict(key=13))
+    assert not session.ground_truth_setup.data['confirmed']
+    assert not session.ground_truth_setup.data['contaminated_regions']
+    assert not session.runtime.mask_reviewed['component_03']
+    assert not control_state(session)['controls']['accept_masks']['enabled']
+    assert len(detector.calls)==1 and not session.runtime.worker.initialized
+
+
 def test_fresh_detection_clears_old_masks_truth_and_acceptance_before_reinitialization(study):
     session,host,source,tracker,detector,image,foods=study;runtime=session.runtime
     detect(study);confirm(study);old=runtime.frozen.frame.index

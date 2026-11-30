@@ -11,6 +11,7 @@ from src.experiment_presentation import participant_state
 from src.experiment_server import StudyHost
 from src.models import Frame
 from src.researcher_controls import control_state
+from src.sample_reference import reference_choices,reference_image
 from tests.test_local_ground_truth import Located
 from tests.test_sample_assignment import meal_session,capture
 
@@ -40,13 +41,28 @@ def test_point_with_lost_truth_identity_cannot_enable_looks_correct(tmp_path):
         assert state['location_ready'] and not state['can_confirm'] and state['needs_identity_review']
         assert state['reference_available'] and len(state['reference_choices'])==2
         assert state['display_name'] is None  # Current ID 8 is not asserted as a physical piece.
-        assert {r['label'] for r in state['reference_choices']}=={'Potato area A','Potato area B · marked'}
+        assert {r['label'] for r in state['reference_choices']}=={'Potato area A','Potato area B'}
+        assert all('marked' not in r for r in state['reference_choices'])
         assert not control_state(session)['controls']['confirm']['enabled']
         with pytest.raises(ValueError,match='needs review'):session.sample_review()
         assert session.runtime.sampler.sensor.measurement_count==0
         assert session.ground_truth_setup.data==original
         assert np.array_equal(cv2.imread(str(session.logger.path/reference['reference_image_reference'])),
                               cv2.imread(str(session.logger.path/'ground_truth_reference.png')))
+    finally:session.close()
+
+
+def test_reference_labels_and_pixels_do_not_reveal_contamination_or_local_polygon(tmp_path):
+    session,review,_,_=lost_piece_session(tmp_path)
+    try:
+        context=deepcopy(review.context);image=review.reference_image()
+        context['bindings']=[]
+        source=cv2.imread(str(session.logger.path/context['reference_image_reference']))
+        assert np.array_equal(image,reference_image(source,context,'component_03'))
+        assert reference_choices(context,'component_03')==review.state()['reference_choices']
+        context['bindings']=[dict(subregion_id='component_03_region_001',local_polygon=[[0,0],[.5,0],[.5,1]])]
+        assert np.array_equal(image,reference_image(source,context,'component_03'))
+        assert reference_choices(context,'component_03')==review.state()['reference_choices']
     finally:session.close()
 
 
@@ -141,7 +157,8 @@ def test_browser_matches_reference_without_piece_counter_or_advanced_controls(tm
         assert page.evaluate("document.querySelector('#sample-assignment-card [data-control=confirm]').disabled")
         assert page.evaluate("!document.getElementById('advanced').open && !document.getElementById('sample-assignment-card').innerText.includes('piece 8')")
         assert page.evaluate("[...document.querySelectorAll('#sample-reference-area option')].map(o=>o.textContent)")==[
-            'Choose an area from the reference image','Potato area A','Potato area B · marked']
+            'Choose an area from the reference image','Potato area A','Potato area B']
+        assert page.evaluate("!document.getElementById('sample-reference-review').textContent.includes('marked') && !document.getElementById('assignment-original-areas').alt.includes('allergen')")
         for browser in (a,b):
             browser.wait("state.sample_control==='processing'")
             assert browser.evaluate("fetch('/researcher/assignment-reference.png',{headers:auth}).then(r=>r.status)")==403

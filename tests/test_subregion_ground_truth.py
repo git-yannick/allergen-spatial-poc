@@ -229,7 +229,7 @@ def test_browser_selects_moving_region_warns_reconfirms_and_keeps_truth_private(
             page.call('Input.dispatchMouseEvent',dict(type='mousePressed',button='left',clickCount=1,**point));page.call('Input.dispatchMouseEvent',dict(type='mouseReleased',button='left',clickCount=1,**point))
             page.wait(f'state.action_feedback?.sequence>{sequence}');assert not host.error,host.error
         assert page.evaluate("document.getElementById('ground-truth-mode').value")=='subregion_2d'
-        page.evaluate(f"[...document.querySelectorAll('[data-region-label]')].forEach((e,i)=>e.value={json.dumps([c.label for c in foods])}[i]);document.querySelector('#setup [name=participant_id]').value='MOVING_UI';document.getElementById('experiment-condition').value='B';document.getElementById('sensor-error-mode').value='probabilistic';updateSensorPlanControls();document.getElementById('false-negative-rate').value=0;document.getElementById('false-positive-rate').value=0")
+        page.evaluate(f"[...document.querySelectorAll('[data-region-label]')].forEach((e,i)=>e.value={json.dumps([c.label for c in foods])}[i]);document.querySelector('#setup [name=participant_id]').value='MOVING_UI';document.getElementById('experiment-condition').value='B';document.getElementById('sensor-error-mode').value='false_negative_once';updateSensorPlanControls()")
         click(page,'#start-session');session=host.session;runtime=session.runtime
         runtime.food_detector.factory=lambda:Detector(foods)
         click(page,'[data-control=freeze]');click(page,'#normal-panel [data-control=detect_foods]')
@@ -257,7 +257,7 @@ def test_browser_selects_moving_region_warns_reconfirms_and_keeps_truth_private(
             count=len(runtime.sampler.samples);click(b,'#sample-control',False)
             b.wait(f'state.history.length==={count+1} && state.available')
             assert b.evaluate('state.history.at(-1).result')==expected
-        take([55,170],'NEGATIVE');take([100,170],'POSITIVE')
+        take([55,170],'NEGATIVE');take([100,170],'NEGATIVE')  # First contaminated reading is the one FN.
         for dx in (8,16,24,32):current=moved(foods,dx);emit(current)
         assert session.ground_truth_setup.state()['tracking_status']=='TRACKING'
         take([100,170],'NEGATIVE');take([132,170],'POSITIVE');take([55,170],'NEGATIVE');take([70,60],'NEGATIVE','component_01')
@@ -273,7 +273,7 @@ def test_browser_selects_moving_region_warns_reconfirms_and_keeps_truth_private(
         old_draw=runtime.sampler.samples[0].comparison_metadata['simulated_sensor']['probability_draw']
         click(page,'[data-correct-sample="1"]');page.wait('state.sample_correction')
         page.evaluate(f"(()=>{{let e=document.getElementById('sample-subregion');e.value={json.dumps(target)};e.dispatchEvent(new Event('change'))}})()")
-        image_click(100,170);b.wait("state.history[0].result==='POSITIVE'")
+        image_click(100,170);b.wait("state.history[0].result==='NEGATIVE'")
         event=runtime.sampler.samples[0]
         assert event.to_dict()['automatic_subregion_id'].endswith('001') and event.to_dict()['final_subregion_id']==target
         assert event.comparison_metadata['simulated_sensor']['probability_draw']==old_draw

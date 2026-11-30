@@ -27,7 +27,7 @@ Food colors identify foods; green/red/yellow numbered markers describe individua
 
 The server binds to `127.0.0.1:8765`, prints token-bearing local links and opens the researcher page. It does not expose a network server. Use another display attached to the same computer for the participant and avoid screen mirroring. Researcher API access requires its separate token; the fixed A-view token cannot fetch camera frames or B's spatial data.
 
-In the guided setup, define participant ID, A/B assignment, food labels/count and sensor errors (planned measurement numbers or false-negative/false-positive probabilities). These settings are saved with the session. No named target allergen is assigned; simulated contamination remains a researcher setting. The researcher may also enable the default-off surface visualization. Prepare/review every food mask and Accept All. Choose a clean trial or select the contaminated food subregion, Confirm ground truth, then start tracking, open the assigned participant link and Begin Trial. Ground truth follows its selected region and requires explicit review when uncertain; see [Moving ground truth](MOVING_GROUND_TRUTH.md). Advanced retains whole-food contamination.
+In the guided setup, define participant ID, A/B assignment, food labels/count and sensor mode: **Normal** (default), optional **False Positive**, or optional **False Negative**. These settings are saved with the session. No named target allergen is assigned; simulated contamination remains a researcher setting. The researcher may also enable the default-off surface visualization. Prepare/review every food mask and Accept All. Normal allows a clean meal or a selected contaminated food region and returns correct readings. False Positive sets a clean meal automatically; False Negative requires selecting the contaminated food subregion. Confirm ground truth, then start tracking, open the assigned participant link and Begin Trial. Ground truth follows its selected region and requires explicit review when uncertain; see [Moving ground truth](MOVING_GROUND_TRUTH.md). Advanced retains whole-food contamination.
 
 The normal live template is `configs/study_live_meal.yaml`; `configs/live_camera.yaml` owns camera/CUTIE defaults and `configs/food_initialization.yaml` owns frozen-frame recognizer settings. A new meal needs UI input rather than YAML edits. For CLI options, run `.venv/bin/python -m tools.run_experiment --help`. Pass `--port 8766`, `--camera-index 1`, `--no-record-camera` or `--no-browser` through the start script as needed.
 
@@ -53,6 +53,16 @@ Assignments and corrections use captured source evidence, not later predictions.
 ```
 
 Modes are distinct: `dry-run` is synthetic and model-free; `webcam` is current live CUTIE; `live` is recorded-video SAM2 and needs separate recording/checkpoint/reviewed masks. The latter is documented in [SAM2 tracking](SAM2_TRACKING.md). The installed legacy `food-sampling` command is not the study launcher.
+
+## Sensor modes
+
+| Mode | Counting and result |
+| --- | --- |
+| Normal (default) | All readings follow ground truth: clean samples NEGATIVE, contaminated samples POSITIVE. No forced errors. |
+| False Positive | Clean meal. The first completed reading is POSITIVE; every later reading is NEGATIVE. This is one error across the trial, not one per food. |
+| False Negative | The first contaminated reading is NEGATIVE; later contaminated readings are POSITIVE, and clean readings remain NEGATIVE. Earlier clean samples do not consume the one FN. |
+
+The form has these three choices, without probabilities, measurement-number inputs, seed controls or extra checkboxes. Normal retains free clean/contaminated setup and uses the existing `correct` plan. In FN, mark the contaminated region after reviewing masks; clean rice areas do not consume the first contaminated reading. Counters restart each trial. Cancellation/unresolved locations consume no error. Corrections keep the original measurement and saved count snapshot; corrected attribution affects future readings without rewriting unrelated published results. Historical scheduled/probabilistic/per-food plans remain supported by explicit configurations and old records, outside the normal form. See [sample audit details](GUIDED_SAMPLE_REVIEW.md#audit-fields-and-sensor-behavior).
 
 ## Logging, restart and export
 

@@ -56,6 +56,19 @@ def meal_configuration(config, scenario_id, data, mode):
         if 'food_truth' not in scenario:raise ValueError('Define simulated contamination before choosing a sensor error plan')
         from .sensor_simulation import validate_sensor_plan
         scenario['sensor_plan']=validate_sensor_plan(data['sensor_plan'])
+        error_case=scenario['sensor_plan']['mode']
+        if error_case=='false_positive_once':
+            scenario['food_truth']={label:dict(allergen_present=False) for label in labels}
+            scenario['ground_truth_decision']='EAT'
+            if scenario.get('ground_truth'):
+                from .local_ground_truth import empty_truth
+                scenario['ground_truth']=empty_truth(scenario['ground_truth']['mode'])
+        elif error_case=='false_negative_once':
+            if scenario.get('ground_truth'):
+                scenario['ground_truth']['contaminated_trial']=True
+                scenario['ground_truth']['confirmed']=False
+            elif not any(rule['allergen_present'] for rule in scenario['food_truth'].values()):
+                raise ValueError('Choose a contaminated food for the False Negative case')
     seed=data.get('sensor_seed',scenario.get('seed',7))
     if type(seed) is not int:raise ValueError('The simulation seed must be a whole number')
     scenario['seed']=seed

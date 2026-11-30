@@ -57,13 +57,15 @@ def control_state(session):
         if not truth.get('confirmed'):controls['begin']=dict(enabled=False,reason='Confirm ground truth before beginning the trial.')
     add('play',active and vision and not review and (initialized if webcam else True) and healthy,'Initialize and accept masks before Play/pause.')
     add('step',active and app is not None and not review,'Step is for recorded video. Live CUTIE consumes the latest camera frame; use P to pause after initialization.' if webcam else 'Step is available after recorded-video mask review.')
-    point_reason='Live CUTIE uses reviewed full-mask polygons (C/B), not SAM2 point prompts.' if webcam else 'Accept recorded-video masks before point correction.'
+    point_reason='Live CUTIE uses reviewed full-mask polygons (C/B/S), not SAM2 point prompts.' if webcam else 'Accept recorded-video masks before point correction.'
     add('positive',active and app is not None and not review,point_reason)
     add('negative',active and app is not None and not review,point_reason)
     add('select_component',active and vision and (review or app is not None) and bool(components) and not polygon and not waiting,'Freeze the setup frame first; finish or cancel any polygon before changing components.' if webcam else 'Select an existing component after finishing/cancelling any polygon.')
     for name in ('replace','append'):
         add(name,active and vision and review and bool(components) and not polygon and not waiting,'Freeze the frame and select a component; finish/cancel the current polygon first.')
-    add('commit_polygon',active and vision and review and polygon and vertices>=3,'Start C/B and click at least three vertices before ENTER commits the polygon.')
+    add('subtract',active and webcam and review and bool(components) and not polygon and not waiting,
+        'Freeze the camera frame and select a food; finish/cancel the current drawing first.')
+    add('commit_polygon',active and vision and review and polygon and vertices>=3,'Start a mask edit and click at least three vertices before saving.')
     add('cancel_polygon',active and vision and review and polygon,'There is no active polygon to cancel.')
     add('workspace',active and webcam and review and not runtime.roi_locked and not polygon and not waiting,'Freeze setup first. The workspace is fixed after mask acceptance; finish/cancel any polygon first.' if webcam else 'Workspace setup is available for webcam mode.')
     add('reopen',active and webcam and not waiting,'Camera reopening is available during webcam setup/tracking, outside an initialization/correction.')
@@ -85,6 +87,8 @@ def control_state(session):
     elif waiting:instruction='Wait for the current tracking command; live preview continues. '+getattr(runtime,'message','')
     elif review:
         instruction='Click around the food boundary, then Save region. Cancel drawing keeps the previous mask.' if polygon else 'Detect Food Components, then review the colored food regions. Draw only missing or incorrect regions.' if not initialized else 'Review the frozen food regions and accept your correction to resume tracking.'
+        if polygon and editor.mode=='subtract':
+            instruction='Outline only the unwanted area of the selected food, then Save removal. Other foods stay unchanged; Cancel drawing keeps the previous mask.'
     elif phase=='PREPARING' and ready:instruction='Tracking initialized. Begin trial is now available.'
     elif correction:instruction='Editing a completed sample on its captured AFTER image. The participant can continue; Done closes the editor.'
     elif sampling and after:instruction=('Check the sample food and location. Looks correct releases the result.' if session.sample_assignment else 'AFTER is captured. Y confirms, N rejects; M then click the captured AFTER food for manual association.')
@@ -92,6 +96,6 @@ def control_state(session):
     elif sampling:instruction=('Clear assignments complete automatically. Review only samples that need attention.' if session.record.config.get('sample_review_mode')=='assisted' else 'Samples complete automatically after AFTER analysis. Override a completed sample only if necessary.' if session.record.config.get('sample_review_mode')=='automatic' else 'SPACE captures BEFORE. ENTER captures AFTER. Researcher confirmation draws the simulated result.')
     else:instruction='Prepare the next configured trial, or retry a cancelled trial.'
     workflow=('SETUP' if not review and not ready else 'INITIALIZATION' if review or waiting else 'READY') if phase=='PREPARING' else 'INITIALIZATION' if active and (review or waiting) else 'RUNNING' if phase in {'SAMPLING','DECISION','CONFIDENCE'} else 'COMPLETE'
-    return dict(controls=controls,instruction=instruction,stage=stage,workflow=workflow,editor_active=polygon,polygon_vertices=vertices,
+    return dict(controls=controls,instruction=instruction,stage=stage,workflow=workflow,editor_active=polygon,editor_mode=editor.mode if polygon else None,polygon_vertices=vertices,
                 selected_component=(getattr(runtime,'review_components',[])[runtime.selected].label if webcam and review and runtime.review_components else None),
                 masks=masks,initialization_method='automatic Grounding DINO / SAM 2 proposals with manual review/fallback' if webcam else 'existing recorded-video review' if app else 'dry-run fixture')

@@ -144,8 +144,8 @@ def test_clean_meal_truth_is_not_changed_by_false_positive_sensor_result(tmp_pat
     assert scenario['ground_truth_decision']=='EAT'
 
 
-@pytest.mark.parametrize('error_mode',['scheduled','probabilistic'])
-def test_browser_custom_experiment_condition_truth_errors_and_both_links(tmp_path,monkeypatch,error_mode):
+@pytest.mark.parametrize('error_mode,contaminated',[('correct',False),('correct',True),('false_positive_once',False),('false_negative_once',True)])
+def test_browser_custom_experiment_condition_truth_errors_and_both_links(tmp_path,monkeypatch,error_mode,contaminated):
     import base64
     import os
     from pathlib import Path
@@ -180,21 +180,40 @@ def test_browser_custom_experiment_condition_truth_errors_and_both_links(tmp_pat
         click(researcher,'#add-food-region',False)
         researcher.evaluate("document.getElementById('sample-review-mode').value='manual';document.querySelector('#setup [name=participant_id]').value='CUSTOM_UI';document.querySelector('#setup [name=meal_name]').value='Custom lunch';document.getElementById('experiment-condition').value='B';updateConditionOrder()")
         researcher.evaluate(f"[...document.querySelectorAll('[data-region-label]')].forEach((el,index)=>el.value={json.dumps(labels)}[index])")
-        researcher.evaluate("document.getElementById('ground-truth-mode').value='per_food';updateFoodRegionCount()")
-        click(researcher,'#food-regions .researcher-region-row:first-child [data-allergen-present]',False)
-        researcher.evaluate(f"document.getElementById('sensor-error-mode').value={json.dumps(error_mode)};updateSensorPlanControls();document.getElementById('false-negative-rate').value='100';document.getElementById('false-positive-rate').value='0'")
+        assert researcher.evaluate("document.getElementById('sensor-error-mode').value")=='correct'
+        researcher.evaluate(f"document.getElementById('sensor-error-mode').value={json.dumps(error_mode)};updateSensorPlanControls()")
+        if error_mode=='false_negative_once':
+            researcher.evaluate("document.getElementById('ground-truth-mode').value='per_food';updateFoodRegionCount()")
+            click(researcher,'#food-regions .researcher-region-row:first-child [data-allergen-present]',False)
+        assert researcher.evaluate("[...document.querySelectorAll('#sensor-error-mode option')].map(o=>o.textContent)")==['Normal','False Positive','False Negative']
+        assert researcher.evaluate("!document.getElementById('sensor-seed') && !document.getElementById('error-measurements') && !document.getElementById('false-negative-rate') && !document.getElementById('first-false-positive')")
+        snapshot(researcher,error_mode+('_contaminated' if contaminated else '_clean')+'_setup.png')
         assert researcher.evaluate("document.getElementById('food-region-count').textContent.includes('3 food components')")
         assert not researcher.evaluate("document.getElementById('advanced').open")
-        if error_mode=='scheduled':snapshot(researcher,'01_free_experiment_setup.png')
+        if error_mode=='false_positive_once':snapshot(researcher,'01_free_experiment_setup.png')
         click(researcher,'#start-session');researcher.wait("state.trial?.phase==='PREPARING'")
         session=host.session;runtime=session.runtime;runtime.food_detector.factory=lambda:Detector(foods)
         assert session.trial.condition=='B' and len(session.record.order)==1
         assert runtime.labels==labels and session.trial.scenario['target_allergen']=='unspecified'
-        assert session.trial.scenario['food_truth']['Pasta']['allergen_present']
+        assert session.trial.scenario['food_truth']['Pasta']['allergen_present']==(error_mode=='false_negative_once')
         assert session.trial.scenario['sensor_plan']['mode']==error_mode
         click(researcher,'#normal-panel [data-control=freeze]');researcher.wait('state.vision_review')
         click(researcher,'#normal-panel [data-control=detect_foods]');researcher.wait("state.mask_initialization.detection.state==='REVIEW'")
         assert researcher.evaluate("document.querySelectorAll('[data-food-id]').length")==3
+        if error_mode in {'correct','false_positive_once'}:
+            click(researcher,'#normal-panel [data-control=review_all]')
+            assert not session.ground_truth_setup.data['contaminated_trial']
+            if error_mode=='correct':
+                assert researcher.evaluate("!document.getElementById('ground-truth-trial').disabled")
+                if contaminated:
+                    researcher.evaluate("(()=>{let e=document.getElementById('ground-truth-trial');e.value='contaminated';e.dispatchEvent(new Event('change'))})()")
+                    researcher.wait('state.ground_truth.contaminated')
+                    researcher.evaluate("(()=>{let e=document.getElementById('ground-truth-subregion');e.value=e.options[1].value;e.dispatchEvent(new Event('change'))})()")
+                    researcher.wait('state.ground_truth.contaminated_regions.length===1')
+                    assert session.ground_truth_setup.data['contaminated_regions'][0]['component_id']=='component_01'
+            else:
+                assert researcher.evaluate("!document.getElementById('ground-truth-trial') && !document.getElementById('ground-truth-food')")
+            click(researcher,'#confirm-ground-truth')
         click(researcher,'#normal-panel [data-control=accept_masks]');researcher.wait('state.ready')
         source.push(image)
         assert researcher.evaluate("document.querySelectorAll('[data-participant-condition]').length")==2
@@ -207,28 +226,36 @@ def test_browser_custom_experiment_condition_truth_errors_and_both_links(tmp_pat
         click(researcher,'#open-participant-A',False);click(researcher,'#open-participant-B',False)
         view_a=ChromePage(chrome,url_a);view_b=ChromePage(chrome,url_b)
         view_a.wait("state.phase==='PREPARING'");view_b.wait("state.phase==='PREPARING'")
-        if error_mode=='scheduled':snapshot(researcher,'02_both_participant_links.png')
+        if error_mode=='false_positive_once':snapshot(researcher,'02_both_participant_links.png')
         click(researcher,'#normal-panel [data-control=begin]');view_a.wait("state.phase==='SAMPLING'");view_b.wait("state.phase==='SAMPLING'")
         assert view_a.evaluate("!document.getElementById('meal') && !state.spatial_context")
         view_b.wait("document.getElementById('meal')?.naturalWidth>0")
         assert view_b.evaluate('state.spatial_context')
         for page in (view_a,view_b):assert not page.evaluate("JSON.stringify(state).includes('food_truth') || JSON.stringify(state).includes('sensor_plan')")
-        if error_mode=='scheduled':snapshot(view_a,'03_participant_A.png');snapshot(view_b,'04_participant_B.png')
-        # Start from A, finish from B: both control one sample and share results.
-        click(view_a,'#sample-control',False);view_b.wait("state.sample_control==='finish'")
-        source.push(image)
-        click(view_b,'#sample-control',False);researcher.wait("state.sampling_state==='AWAITING_REVIEW'")
-        assert not runtime.sampler.sensor.measurement_count
-        assert researcher.evaluate("document.querySelector('#normal-panel [data-control=confirm]').disabled")
-        researcher.evaluate("chooseSampleComponent('component_01')");researcher.wait('manual')
-        ys,xs=np.nonzero(foods[0].mask);x=int(xs.mean());y=int(ys.mean())
-        point=researcher.evaluate(f"(()=>{{let b=document.getElementById('research-meal');b.scrollIntoView({{block:'center'}});let r=b.getBoundingClientRect(),w=Number(b.dataset.viewWidth),h=Number(b.dataset.viewHeight),s=Math.min(r.width/w,r.height/h);return {{x:r.x+(r.width-w*s)/2+{x+.5}*s,y:r.y+(r.height-h*s)/2+{y+.5}*s}}}})()")
-        researcher.call('Input.dispatchMouseEvent',dict(type='mousePressed',button='left',clickCount=1,**point));researcher.call('Input.dispatchMouseEvent',dict(type='mouseReleased',button='left',clickCount=1,**point));researcher.wait("state.sample_review.component.label==='Pasta'")
-        click(researcher,'#normal-panel [data-control=confirm]');view_a.wait('state.history.length===1');view_b.wait('state.history.length===1')
-        assert view_a.evaluate('state.history')==view_b.evaluate('state.history')==[dict(sample_id=1,result='NEGATIVE')]
-        evaluation=runtime.sampler.samples[0].comparison_metadata['simulated_sensor']
-        assert evaluation['sensor_classification']=='false_negative' and evaluation['measurement_number']==1
-        assert evaluation['error_mode']==error_mode and runtime.sampler.sensor.measurement_count==1
+        if error_mode=='false_positive_once':snapshot(view_a,'03_participant_A.png');snapshot(view_b,'04_participant_B.png')
+        # FP is global across foods. FN waits through a clean reading, then
+        # fails on the first contaminated reading only. Both views share results.
+        readings=([(0,'POSITIVE'),(1,'NEGATIVE'),(0,'NEGATIVE')] if error_mode=='false_positive_once' else
+                  [(1,'NEGATIVE'),(0,'NEGATIVE'),(0,'POSITIVE')] if error_mode=='false_negative_once' else
+                  [(1,'NEGATIVE'),(0,'POSITIVE' if contaminated else 'NEGATIVE'),(0,'POSITIVE' if contaminated else 'NEGATIVE')])
+        history=[]
+        for number,(food_index,expected) in enumerate(readings,1):
+            click(view_a,'#sample-control',False);view_b.wait("state.sample_control==='finish'")
+            source.push(image)
+            click(view_b,'#sample-control',False);researcher.wait("state.sampling_state==='AWAITING_REVIEW'")
+            assert runtime.sampler.sensor.measurement_count==number-1
+            assert researcher.evaluate("document.querySelector('#normal-panel [data-control=confirm]').disabled")
+            identifier=foods[food_index].component_id;label=foods[food_index].label
+            researcher.evaluate(f"chooseSampleComponent({json.dumps(identifier)})");researcher.wait('manual')
+            ys,xs=np.nonzero(foods[food_index].mask);x=int(xs.mean());y=int(ys.mean())
+            point=researcher.evaluate(f"(()=>{{let b=document.getElementById('research-meal');b.scrollIntoView({{block:'center'}});let r=b.getBoundingClientRect(),w=Number(b.dataset.viewWidth),h=Number(b.dataset.viewHeight),s=Math.min(r.width/w,r.height/h);return {{x:r.x+(r.width-w*s)/2+{x+.5}*s,y:r.y+(r.height-h*s)/2+{y+.5}*s}}}})()")
+            researcher.call('Input.dispatchMouseEvent',dict(type='mousePressed',button='left',clickCount=1,**point));researcher.call('Input.dispatchMouseEvent',dict(type='mouseReleased',button='left',clickCount=1,**point));researcher.wait(f"state.sample_review.component.label==={json.dumps(label)}")
+            click(researcher,'#normal-panel [data-control=confirm]');view_a.wait(f'state.history.length==={number}');view_b.wait(f'state.history.length==={number}')
+            history.append(dict(sample_id=number,result=expected))
+            assert view_a.evaluate('state.history')==view_b.evaluate('state.history')==history
+            evaluation=runtime.sampler.samples[-1].comparison_metadata['simulated_sensor']
+            assert evaluation['measurement_number']==number and evaluation['error_mode']==error_mode
+            assert evaluation['error_applied']==(error_mode!='correct' and number==(1 if error_mode=='false_positive_once' else 2))
         assert not researcher.evaluate('browserErrors')
     finally:
         for page in (view_b,view_a,researcher):

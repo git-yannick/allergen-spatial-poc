@@ -101,6 +101,38 @@ def test_redetect_one_food_preserves_other_accepted_masks(guided):
     assert not runtime.mask_reviewed['component_04']
 
 
+def test_subtraction_preserves_other_approved_foods_and_initializes_corrected_masks(guided):
+    session,host,source,foods,detector,tracker=guided
+    expected=[c.mask.copy() for c in foods];foods[0].mask[150:175,200:220]=True
+    detect(session,host);runtime=session.runtime;action(host,'camera_review_masks')
+    action(host,'camera_edit_component',component_id='component_01',mode='subtract')
+    assert control_state(session)['editor_mode']=='subtract'
+    assert not control_state(session)['controls']['accept_masks']['enabled']
+    for x,y in [(198,148),(222,148),(222,177),(198,177)]:action(host,'mouse',x=x,y=y)
+    action(host,'key',key=13)
+    assert all(np.array_equal(c.mask,m) for c,m in zip(runtime.review_components,expected))
+    assert not runtime.mask_reviewed['component_01'] and all(runtime.mask_reviewed[c.component_id] for c in runtime.review_components[1:])
+    assert np.array_equal(runtime.automatic_masks['component_01'],foods[0].mask)
+    action(host,'camera_review_masks',component_id='component_01');action(host,'key',key=97)
+    until(lambda:(runtime.tick() or runtime.ready))
+    assert all(np.array_equal(c.mask,m) for c,m in zip(tracker.components,expected))
+    assert len(detector.calls)==1
+    assert json.loads((runtime.directory/'setup/review.json').read_text())['mask_initialization_source']=='automatic_corrected'
+
+
+def test_removing_last_area_requires_redraw_before_initial_tracking(guided):
+    session,host,source,foods,detector,tracker=guided;detect(session,host);runtime=session.runtime
+    action(host,'camera_edit_component',component_id='component_01',mode='subtract')
+    h,w=runtime.frozen.frame.image.shape[:2]
+    for x,y in [(0,0),(w-1,0),(w-1,h-1),(0,h-1)]:action(host,'mouse',x=x,y=y)
+    action(host,'key',key=13)
+    food=runtime.initialization_state()['foods'][0]
+    assert not food['present'] and not food['accepted'] and food['id']=='component_01'
+    assert not control_state(session)['controls']['accept_masks']['enabled']
+    with pytest.raises(ValueError,match='missing'):runtime.review_masks('component_01')
+    assert not runtime.worker.initialized and len(detector.calls)==1
+
+
 def test_proposal_format_merges_pieces_and_keeps_missing_semantic_ids():
     shape=(40,50);a=np.zeros(shape,bool);b=a.copy();a[3:8,4:10]=True;b[25:30,30:35]=True
     parts=[FoodComponent('raw_27','rice',a),FoodComponent('raw_48','rice',b)]
@@ -185,7 +217,7 @@ def test_condition_a_keeps_internal_components_and_b_participant_rendering(guide
 
 
 def test_guided_browser_stages_missing_mask_review_participant_link_and_override(guided):
-    import os
+    import base64,os
     from pathlib import Path
     from src.experiment_server import make_server
     from tools.validate_participant_ui import ChromePage
@@ -193,6 +225,7 @@ def test_guided_browser_stages_missing_mask_review_participant_link_and_override
     chrome=Path('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')
     if not chrome.exists():pytest.skip('Chrome not installed')
     session,host,source,foods,detector,tracker=guided;detector.missing='kimchi'
+    expected_rice=foods[0].mask.copy();foods[0].mask[150:175,200:220]=True
     server=make_server(host,0);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();host.worker.start()
     page=None;participant=None
     try:
@@ -220,6 +253,24 @@ def test_guided_browser_stages_missing_mask_review_participant_link_and_override
         assert page.evaluate("document.querySelectorAll('[data-food-id]').length===4")
         assert page.evaluate("document.querySelector('[data-food-id=component_04]').textContent.includes('Mask missing')")
         assert page.evaluate("document.querySelector('[data-food-id=component_04]').textContent.includes('Draw manually')")
+        others=[c.mask.copy() for c in session.runtime.review_components[1:]]
+        page.evaluate('groundTruthPick=true;groundTruthAppend=true;workspace=true;manual=true')
+        click('[data-food-id=component_01] [data-food-action=subtract]')
+        page.wait("state.researcher_controls.editor_mode==='subtract'")
+        assert page.evaluate('!groundTruthPick && !groundTruthAppend && !workspace && !manual')
+        assert page.evaluate("document.querySelector('#normal-panel [data-control=commit_polygon]').disabled")
+        assert page.evaluate("document.querySelector('.researcher-drawing').textContent.includes('Save removal')")
+        for x,y in [(198,148),(222,148),(222,177),(198,177)]:image_click(x,y)
+        click('#normal-panel [data-control=cancel_polygon]')
+        assert np.array_equal(session.runtime.review_components[0].mask,foods[0].mask)
+        click('[data-food-id=component_01] [data-food-action=subtract]')
+        for x,y in [(198,148),(222,148),(222,177),(198,177)]:image_click(x,y)
+        click('#normal-panel [data-control=commit_polygon]');page.wait('!state.researcher_controls.editor_active')
+        assert np.array_equal(session.runtime.review_components[0].mask,expected_rice)
+        assert all(np.array_equal(c.mask,m) for c,m in zip(session.runtime.review_components[1:],others))
+        assert len(detector.calls)==1
+        output=Path('results/mask_subtraction_validation/browser');output.mkdir(parents=True,exist_ok=True)
+        (output/'extra_region_removed.png').write_bytes(base64.b64decode(page.call('Page.captureScreenshot',dict(format='png',captureBeyondViewport=True))['data']))
         click('[data-food-id=component_04] [data-food-action=edit]');page.wait('state.researcher_controls.editor_active')
         for x,y in cv2.findContours(foods[-1].mask.astype('uint8'),cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_SIMPLE)[0][0][:,0,:]:image_click(int(x),int(y))
         click('#normal-panel [data-control=commit_polygon]');page.wait('!state.researcher_controls.editor_active')

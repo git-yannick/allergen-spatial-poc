@@ -142,7 +142,7 @@ def test_browser_names_colors_automatic_results_and_nonblocking_late_override(tm
             directory=Path('results/participant_auto_ui_validation');directory.mkdir(parents=True,exist_ok=True)
             page.evaluate('window.scrollTo(0,0)');(directory/name).write_bytes(base64.b64decode(page.call('Page.captureScreenshot',dict(format='png'))['data']))
         click(researcher,'#food-regions .researcher-region-row:last-child button')
-        researcher.evaluate(f"[...document.querySelectorAll('[data-region-label]')].forEach((el,index)=>el.value={json.dumps(labels)}[index]);document.querySelector('#setup [name=participant_id]').value='AUTO_UI';document.getElementById('experiment-condition').value='B';updateConditionOrder();document.getElementById('sensor-error-mode').value='probabilistic';updateSensorPlanControls();document.getElementById('false-negative-rate').value='100';document.getElementById('false-positive-rate').value='0'")
+        researcher.evaluate(f"[...document.querySelectorAll('[data-region-label]')].forEach((el,index)=>el.value={json.dumps(labels)}[index]);document.querySelector('#setup [name=participant_id]').value='AUTO_UI';document.getElementById('experiment-condition').value='B';updateConditionOrder();document.getElementById('sensor-error-mode').value='false_negative_once';updateSensorPlanControls()")
         researcher.evaluate("document.getElementById('ground-truth-mode').value='per_food';updateFoodRegionCount()")
         click(researcher,'#food-regions .researcher-region-row:first-child [data-allergen-present]')
         assert researcher.evaluate("document.getElementById('sample-review-mode').value")== 'automatic'

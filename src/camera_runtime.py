@@ -216,12 +216,12 @@ class CameraRuntime:
 
     def edit_component(self, component_id, mode='replace'):
         if not self.review or self.food_detector.busy: raise ValueError('Freeze the frame and wait for food detection before editing')
-        if mode not in {'replace','append'}: raise ValueError('Choose Replace or Add part')
+        if mode not in {'replace','append','subtract'}: raise ValueError('Choose Edit, Add region or Remove area')
         ids=[c.component_id for c in self.review_components]
         if component_id not in ids: raise ValueError('Select a food from this scenario')
         if self.editor.active: raise ValueError('Save or cancel the current drawing first')
         self.selected=ids.index(component_id)
-        self.key(ord('c') if mode=='replace' else ord('b'))
+        self.key(ord({'replace':'c','append':'b','subtract':'s'}[mode]))
 
     def review_masks(self, component_id=None):
         if not self.review or self.editor.active or self.food_detector.busy: raise ValueError('Finish detection/drawing before accepting food regions')
@@ -371,11 +371,11 @@ class CameraRuntime:
         if self.food_detector.busy: raise ValueError('Food detection is running; please wait before editing')
         if key in {ord('q'), ord('r'), 27}: raise ValueError('Use study controls to cancel a sample/trial')
         if key in {ord('i'),ord('k')}:
-            raise ValueError('Live CUTIE does not use SAM2 point prompts. Freeze the frame, select a component, then use C/B polygons and A to accept.')
+            raise ValueError('Live CUTIE does not use SAM2 point prompts. Freeze the frame, select a component, then use C/B/S polygons and A to accept.')
         if key == ord('.'):
             raise ValueError('Step applies to recorded video. Live CUTIE reads the latest camera frame; initialize masks, then P pauses/resumes tracking.')
         if key == ord('e') and self.review:
-            self.message='Editing the existing frozen frame. TAB selects food; C replaces or B appends a mask; ENTER commits and A accepts.'
+            self.message='Editing the existing frozen frame. TAB selects food; C replaces, B adds or S removes an area; ENTER commits and A accepts.'
             return
         if key in {ord('f'), ord('e')}:
             return self.freeze_setup()
@@ -387,23 +387,27 @@ class CameraRuntime:
         if self.stage in {'INITIALIZING', 'CORRECTING'}: raise ValueError('Wait for tracking initialization/correction')
         if key == 9:
             self.selected = (self.selected+1) % len(self.review_components)
-            self.message=f'Selected {self.review_components[self.selected].label}. C replaces or B appends its mask.'
-        elif key in {ord('c'), ord('b')}:
+            self.message=f'Selected {self.review_components[self.selected].label}. C replaces, B adds or S removes an area.'
+        elif key in {ord('c'), ord('b'), ord('s')}:
             c = self.review_components[self.selected]
-            self.editor.begin('replace' if key == ord('c') else 'append', c.component_id, c.label, self.review_components)
-            self.message=f'Drawing {c.label}: click at least three vertices, ENTER commits; X cancels.'
+            mode={ord('c'):'replace',ord('b'):'append',ord('s'):'subtract'}[key]
+            self.editor.begin(mode, c.component_id, c.label, self.review_components)
+            self.message=(f'Removing from {c.label}: outline the unwanted area with at least three points, then Save removal. Other foods are preserved; X cancels.'
+                          if mode=='subtract' else f'Drawing {c.label}: click at least three vertices, ENTER commits; X cancels.')
         elif key in {10, 13} and self.editor.active:
             target=self.editor.target_id
+            removing=self.editor.mode=='subtract'
             self.editor.commit(self.review_components, self.frozen.frame.image.shape[:2], self.logger, self.frozen.frame.index)
             self.mask_reviewed[target]=False
-            self.message='Polygon saved. TAB selects the next food; complete every initial mask, then A accepts.'
+            self.message=('Area removed. Review the remaining mask; draw or redetect it if no area remains.' if removing else
+                          'Polygon saved. TAB selects the next food; complete every initial mask, then A accepts.')
         elif key == ord('x'):
             self.editor.cancel();self.message='Polygon cancelled; previously committed masks are preserved.'
         elif key == ord('a'): self.accept_masks()
-        else: raise ValueError('Live mask review: TAB, C/B, click vertices, ENTER, X, A')
+        else: raise ValueError('Live mask review: TAB, C/B/S, click vertices, ENTER, X, A')
 
     def mouse(self, x, y):
-        if not self.review or not self.editor.active: raise ValueError('Start a C/B polygon before clicking')
+        if not self.review or not self.editor.active: raise ValueError('Choose Edit, Add region or Remove area before clicking')
         h, w = self.frozen.frame.image.shape[:2]
         if not 0 <= x < w or not 0 <= y < h: raise ValueError('Click inside the full-view image')
         self.editor.vertices.append((x, y))

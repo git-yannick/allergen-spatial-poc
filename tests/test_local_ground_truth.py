@@ -315,7 +315,9 @@ def test_browser_draws_private_area_tracks_one_tofu_id_and_recalculates_override
         assert page.evaluate("[...document.querySelectorAll('[data-allergen-present]')].every(el=>el.getClientRects().length===0)")
         page.evaluate("document.querySelector('#setup [name=participant_id]').value='LOCAL_UI';document.getElementById('experiment-condition').value='B'")
         page.evaluate(f"[...document.querySelectorAll('[data-region-label]')].forEach((el,index)=>el.value={json.dumps([c.label for c in foods])}[index])")
-        click(page,'#start-session');session=host.session;runtime=session.runtime
+        # This fixture exercises legacy area editing, including clean/contaminated switching.
+        page.evaluate("researcherRequest('setup',{...experimentSetupData(document.getElementById('setup')),sensor_plan:{mode:'correct'}})");page.wait("state.trial?.phase==='PREPARING'")
+        session=host.session;runtime=session.runtime
         proposed=[c.copy() for c in foods];proposed[2].mask[:,80:]=False
         runtime.food_detector.factory=lambda:Detector(proposed)
         click(page,'#normal-panel [data-control=freeze]');click(page,'#normal-panel [data-control=detect_foods]')

@@ -371,6 +371,14 @@ class StudySession:
         self._save_trial()
 
     def update_ground_truth(self, command, data):
+        error_case=self.trial.scenario.get('sensor_plan',{}).get('mode')
+        if error_case=='false_positive_once' and (command in {'select','select_point','draw','point','save'} or
+                command=='trial' and data.get('contaminated') is not False):
+            raise ValueError('The False Positive case uses a clean meal; start a new session to change the case')
+        if error_case=='false_negative_once' and command=='trial' and data.get('contaminated') is not True:
+            raise ValueError('The False Negative case requires a contaminated food region')
+        if error_case=='false_negative_once' and command=='confirm' and self.ground_truth_setup and not self.ground_truth_setup.data['contaminated_regions']:
+            raise ValueError('Choose a contaminated food region for the False Negative case')
         if command=='review':
             if (not self.ground_truth_setup or self.ground_truth_setup.data['mode']!='subregion_2d' or
                 self.trial.phase not in {'PREPARING','SAMPLING'} or self.runtime.sampler.pending):
@@ -464,7 +472,7 @@ class StudySession:
             self.ground_truth_setup.ensure_ready(frame,components)
         editing=bool(getattr(getattr(self.runtime,'editor',None),'active',False))
         self.runtime.key(key)
-        if key in {ord('c'),ord('b')} or key==13 and editing:self.invalidate_ground_truth()
+        if key in {ord('c'),ord('b'),ord('s')} or key==13 and editing:self.invalidate_ground_truth()
         if key in {ord('f'),ord('e')}:self.invalidate_ground_truth(clear=True)
         self.action('tracking_key',key=key)
 

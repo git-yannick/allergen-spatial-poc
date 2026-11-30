@@ -52,7 +52,7 @@ Grant macOS Camera access to the launching application when prompted. If needed,
 ./scripts/start_study.sh --camera-index 1
 ```
 
-Configure participant ID, condition, food labels/count and sensor behavior in the researcher page. Detect food on one frozen frame, review/edit every region, and Accept All. Choose a clean trial or select the contaminated food region, Confirm ground truth, start tracking and begin the trial. Contamination follows its selected disconnected food region; uncertain tracking requires review. See [Moving ground truth](MOVING_GROUND_TRUTH.md). See the complete [operator checklist](RESEARCHER_WORKFLOW.md). No meal-specific code changes or private recordings are required.
+Configure participant ID, condition, food labels/count and sensor mode in the researcher page. **Normal** is the default and gives correct readings for the configured clean/contaminated regions. Optional **False Positive** sets a clean meal and makes only the first reading positive; **False Negative** makes only the first contaminated reading negative. Detect food on one frozen frame, review/edit every region, and Accept All. In Normal choose a clean meal or select the contaminated food region. FN requires a contaminated region; FP stays clean. Confirm ground truth, start tracking and begin the trial. Contamination follows its selected disconnected food region; uncertain tracking requires review. See [Moving ground truth](MOVING_GROUND_TRUTH.md). See the complete [operator checklist](RESEARCHER_WORKFLOW.md). No meal-specific code changes or private recordings are required.
 
 ## Recording, results and shutdown
 

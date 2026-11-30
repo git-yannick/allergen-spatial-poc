@@ -1,4 +1,4 @@
-"""Model-independent polygon correction; preserves IDs when replacing/appending masks."""
+"""Model-independent polygon correction; preserves semantic IDs when editing masks."""
 import cv2
 import numpy as np
 from .models import FoodComponent
@@ -20,6 +20,8 @@ class MaskEditor:
     def begin(self, mode, selected_id, label, components):
         if self.active:
             raise ValueError("Finish this polygon with ENTER, or cancel with X.")
+        if mode not in {'new','replace','append','subtract'}:
+            raise ValueError('Choose a valid mask edit operation.')
         if mode != "new" and selected_id not in {c.component_id for c in components}:
             raise ValueError("Select a component with TAB or click its mask first.")
         self.mode, self.target_id, self.label = mode, selected_id, label
@@ -45,7 +47,12 @@ class MaskEditor:
             components.append(component)
         else:
             component = next(c for c in components if c.component_id == self.target_id)
-            component.mask = (component.mask | mask.astype(bool)) if self.mode == "append" else mask.astype(bool)
+            if self.mode == 'subtract':
+                if not (component.mask & mask.astype(bool)).any():
+                    raise ValueError('The selected area does not overlap this food mask. Adjust the polygon or cancel.')
+                component.mask = component.mask & ~mask.astype(bool)
+            else:
+                component.mask = (component.mask | mask.astype(bool)) if self.mode == "append" else mask.astype(bool)
             component.confidence, component.uncertain = 1.0, False
             component.provenance, component.reason = "manual_polygon", ""
         component.provenance = "manual_polygon"

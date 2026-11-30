@@ -69,6 +69,7 @@ def run(args):
             evaluation=old.get('comparison_metadata',{}).get('simulated_sensor')
             if evaluation:
                 sensor.measurement_count=evaluation['measurement_number']
+                sensor.remember_evaluation(evaluation)
                 if evaluation['probability_draw'] is not None:
                     if sensor.rng.random()!=evaluation['probability_draw']:raise ValueError('Cannot restore the original random-draw sequence')
         sensor.cursors['*']=sensor.measurement_count
@@ -79,7 +80,8 @@ def run(args):
         review.change_location();review.click(*point)
         blocked=review.state();assert blocked['location_ready'] and not blocked['can_confirm'] and blocked['reference_available']
         args.output.mkdir(parents=True,exist_ok=True);cv2.imwrite(str(args.output/'original_areas.png'),review.reference_image())
-        choices=blocked['reference_choices'];marked=next(c for c in choices if c['marked'])
+        choices=blocked['reference_choices'];bound={b['subregion_id'] for b in review.context['bindings']}
+        marked=next(c for c in choices if c['subregion_id'] in bound)
         review.choose_reference(marked['subregion_id']);assert review.state()['can_confirm']
         assert sensor.measurement_count==measurement_before and sensor.rng.getstate()==rng
         final=session.sample_review();evaluation=final.comparison_metadata['simulated_sensor']

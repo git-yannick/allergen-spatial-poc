@@ -21,7 +21,7 @@ The start command checks the installation, disables MPS CPU fallback, opens the 
 
 1. Enter the participant ID, choose condition A/B, and define the food labels and sensor-error behavior.
 2. Start the session, prepare masks, detect food components, and review or draw every food region.
-3. Accept all food regions. Choose a clean trial or select the contaminated food region, then **Confirm ground truth**.
+3. Accept all food regions. **Normal** (default) allows a clean or contaminated meal with correct readings. Optional **False Positive** uses a clean meal; **False Negative** requires selecting the contaminated food region. Select **Confirm ground truth**.
 4. Start tracking, open the assigned participant link, and select **Begin Trial**.
 5. Clear sample assignments release results automatically. Only uncertain samples open a review card: use **Change food** or **Change location** when needed, then **Looks correct**. The participant waits in neutral Processing during review.
 6. Complete the decision/confidence flow, then stop the server with **Ctrl+C** to finalize recordings.
